@@ -1,0 +1,55 @@
+openapi: 3.0.0
+info:
+  title: SNCF Navitia API Test
+  description: Minimal test spec for SNCF API auth
+  version: 1.0.0
+servers:
+  - url: https://api.sncf.com/v1
+    description: SNCF API server
+components:
+  securitySchemes:
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+security:
+  - apiKeyAuth: []
+paths:
+  /coverage/sncf/places:
+    get:
+      operationId: searchPlaces
+      summary: Search for stations and cities by name
+      description: Returns matching places for a query string. Use this to find place IDs.
+      parameters:
+        - name: q
+          in: query
+          description: Search query (city name, station name)
+          required: true
+          schema:
+            type: string
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: A list of matching places
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  places:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        embedded_type:
+                          type: string

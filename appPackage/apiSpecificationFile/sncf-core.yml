@@ -1,0 +1,244 @@
+openapi: 3.0.0
+info:
+  title: SNCF Navitia API
+  description: API for searching train journeys, stations and departures across France
+  version: 2.0.0
+servers:
+  - url: https://api.sncf.com/v1
+    description: SNCF API server (Navitia)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+security:
+  - bearerAuth: []
+paths:
+  /coverage/sncf/places:
+    get:
+      operationId: searchPlaces
+      summary: Search for stations, cities by name to get their technical IDs
+      description: "Autocomplete: returns matching places for a query. IMPORTANT: use the returned ID (like stop_area:SNCF:87686006 or admin:fr:75056) as input for searchJourneys or getDepartures."
+      parameters:
+        - name: q
+          in: query
+          description: "Search text (e.g. Paris, Lyon Part Dieu, Montparnasse)"
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: "Filter: stop_area, address, administrative_region, poi"
+          required: false
+          schema:
+            type: string
+        - name: disable_geojson
+          in: query
+          description: Remove geojson to reduce size
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: List of matching places with IDs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  places:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          description: "Technical ID to use in other calls (e.g. stop_area:SNCF:87686006, admin:fr:75056)"
+                        name:
+                          type: string
+                        embedded_type:
+                          type: string
+
+  /coverage/sncf/journeys:
+    get:
+      operationId: searchJourneys
+      summary: Find train journeys between two places
+      description: "Computes best journeys. Use IDs from searchPlaces for from/to (e.g. from=admin:fr:75056&to=admin:fr:69123 for Paris-Lyon)."
+      parameters:
+        - name: from
+          in: query
+          description: "Origin ID from searchPlaces (e.g. admin:fr:75056, stop_area:SNCF:87686006)"
+          required: true
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: "Destination ID from searchPlaces (e.g. admin:fr:69123)"
+          required: true
+          schema:
+            type: string
+        - name: datetime
+          in: query
+          description: "Date/time YYYYMMDDTHHmmss (e.g. 20260509T120000)"
+          required: false
+          schema:
+            type: string
+        - name: datetime_represents
+          in: query
+          description: "departure or arrival"
+          required: false
+          schema:
+            type: string
+            enum:
+              - departure
+              - arrival
+        - name: min_nb_journeys
+          in: query
+          description: Minimum journeys to return
+          required: false
+          schema:
+            type: integer
+        - name: data_freshness
+          in: query
+          description: "realtime or base_schedule"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+      responses:
+        '200':
+          description: Journey options
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  journeys:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        duration:
+                          type: integer
+                        nb_transfers:
+                          type: integer
+                        departure_date_time:
+                          type: string
+                        arrival_date_time:
+                          type: string
+                        co2_emission:
+                          type: object
+                          properties:
+                            value:
+                              type: number
+                            unit:
+                              type: string
+                        sections:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              departure_date_time:
+                                type: string
+                              arrival_date_time:
+                                type: string
+                              from:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                              to:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                              display_informations:
+                                type: object
+                                properties:
+                                  commercial_mode:
+                                    type: string
+                                  direction:
+                                    type: string
+                                  headsign:
+                                    type: string
+                                  network:
+                                    type: string
+
+  /coverage/sncf/stop_areas/{stop_area_id}/departures:
+    get:
+      operationId: getDepartures
+      summary: Next departures from a station
+      description: "Departure board. Use stop_area ID from searchPlaces (e.g. stop_area:SNCF:87391003 for Montparnasse)."
+      parameters:
+        - name: stop_area_id
+          in: path
+          description: "Stop area ID (e.g. stop_area:SNCF:87391003)"
+          required: true
+          schema:
+            type: string
+        - name: from_datetime
+          in: query
+          description: "Start date/time YYYYMMDDTHHmmss"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Max departures to return
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: data_freshness
+          in: query
+          description: "realtime or base_schedule"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+            default: realtime
+        - name: disable_geojson
+          in: query
+          description: Remove geojson
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Upcoming departures
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  departures:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        display_informations:
+                          type: object
+                          properties:
+                            commercial_mode:
+                              type: string
+                            direction:
+                              type: string
+                            headsign:
+                              type: string
+                            network:
+                              type: string
+                        stop_date_time:
+                          type: object
+                          properties:
+                            departure_date_time:
+                              type: string
+                            base_departure_date_time:
+                              type: string

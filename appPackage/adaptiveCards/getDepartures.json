@@ -1,0 +1,30 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "Container",
+      "$data": "${$root}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "🚂 ${if(display_informations.commercial_mode, display_informations.commercial_mode, '')} ${if(display_informations.label, display_informations.label, '')}",
+          "wrap": true,
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "text": "→ ${if(display_informations.direction, display_informations.direction, 'N/A')}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "Departure: ${if(stop_date_time.departure_date_time, stop_date_time.departure_date_time, 'N/A')}",
+          "wrap": true,
+          "isSubtle": true
+        }
+      ]
+    }
+  ]
+}

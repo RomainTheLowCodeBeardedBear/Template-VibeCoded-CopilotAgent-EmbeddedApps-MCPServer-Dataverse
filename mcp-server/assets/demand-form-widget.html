@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://unpkg.com/@fluentui/web-components@beta/dist/web-components.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0; padding: 16px;
+      font-family: var(--fontFamilyBase, 'Segoe UI', sans-serif);
+      font-size: 14px; line-height: 1.5;
+      background: var(--colorNeutralBackground1, #fff);
+      color: var(--colorNeutralForeground1, #242424);
+    }
+
+    #root { max-width: 680px; margin: 0 auto; }
+
+    /* ── Title row ── */
+    .title-row {
+      display: flex; align-items: center;
+      justify-content: space-between; gap: 12px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    /* ── Journey / hotel sections ── */
+    .section {
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; padding: 14px 16px; margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--colorBrandForeground1, #0f6cbd);
+      margin-bottom: 10px;
+    }
+    .route-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 15px; font-weight: 600; margin-bottom: 6px;
+    }
+    .arrow { color: var(--colorBrandForeground1, #0f6cbd); flex-shrink: 0; }
+    .detail-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 6px 12px; margin-top: 6px;
+    }
+    .detail-item label {
+      display: block; font-size: 10px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--colorNeutralForeground3, #888); margin-bottom: 2px;
+    }
+    .detail-item span { font-size: 13px; }
+
+    /* ── Edit-mode inputs ── */
+    fluent-text-input.route-input { flex: 1; min-width: 0; }
+    fluent-text-input.detail-input { width: 100%; }
+
+    /* ── Email field ── */
+    .email-section { margin-top: 4px; margin-bottom: 16px; }
+    .field-label {
+      display: block; font-size: 12px; font-weight: 600;
+      color: var(--colorNeutralForeground2, #424242); margin-bottom: 6px;
+    }
+    .email-section fluent-text-input { width: 100%; display: block; }
+    .email-section fluent-text-input::part(root) { width: 100%; }
+
+    /* ── Error message ── */
+    .error-msg {
+      display: none; font-size: 12px;
+      color: var(--colorStatusDangerForeground1, #c4314b);
+      background: var(--colorStatusDangerBackground1, #fde7ec);
+      border: 1px solid var(--colorStatusDangerBorder1, #f1a4b0);
+      border-radius: 6px; padding: 8px 12px; margin-bottom: 12px;
+    }
+    .error-msg.visible { display: block; }
+
+    /* ── Action buttons bar ── */
+    .actions-bar {
+      display: flex; align-items: center;
+      justify-content: space-between; gap: 12px; margin-top: 8px;
+    }
+
+    /* ── Loading state (replaces actions bar content) ── */
+    .loading-state {
+      display: flex; align-items: center; gap: 12px;
+      width: 100%; justify-content: center;
+      padding: 4px 0;
+      color: var(--colorNeutralForeground2, #424242); font-size: 13px;
+    }
+
+    /* ── Success card ── */
+    .success-card {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 28px 16px; text-align: center;
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; margin-top: 4px;
+    }
+    .success-icon { font-size: 40px; line-height: 1; }
+    .success-title {
+      font-size: 15px; font-weight: 600;
+      color: var(--colorStatusSuccessForeground1, #107c10);
+    }
+    .success-id {
+      font-size: 12px; font-family: monospace;
+      color: var(--colorNeutralForeground2, #424242);
+      background: var(--colorNeutralBackground3, #f5f5f5);
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 4px; padding: 3px 10px;
+    }
+
+    /* ── Cancelled state ── */
+    .cancelled-msg {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--colorNeutralForeground2, #424242);
+      background: var(--colorNeutralBackground3, #f5f5f5);
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; padding: 12px 16px; margin-top: 4px;
+    }
+
+    /* ── No-data placeholder ── */
+    .no-data {
+      color: var(--colorNeutralForeground3, #888);
+      font-size: 13px; padding: 8px 0;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .success-card { animation: fadeInUp 0.25s ease; }
+    }
+
+    /* ── Insights (timeline / CO₂ / map) ── */
+    .insight-card {
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; padding: 14px 16px; margin-top: 12px;
+    }
+    /* Timeline */
+    .timeline-row {
+      display: flex; align-items: center; gap: 10px; padding: 6px 0;
+    }
+    .tl-city { text-align: center; min-width: 64px; }
+    .tl-time {
+      font-size: 22px; font-weight: 700;
+      color: var(--colorBrandForeground1, #0f6cbd); line-height: 1.1;
+    }
+    .tl-name { font-size: 11px; color: var(--colorNeutralForeground2, #424242); font-weight: 500; }
+    .tl-track { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .tl-line {
+      width: 100%; height: 4px;
+      background: var(--colorBrandBackground, #0f6cbd);
+      border-radius: 2px; position: relative;
+    }
+    .tl-train {
+      position: absolute; left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--colorNeutralBackground1, #fff);
+      padding: 0 4px; font-size: 17px;
+    }
+    .tl-dur  { font-size: 12px; font-weight: 600; color: var(--colorNeutralForeground1, #242424); }
+    .tl-dist { font-size: 11px; color: var(--colorNeutralForeground3, #888); }
+    /* CO₂ */
+    .co2-grid  { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+    .co2-bar-row { display: flex; align-items: center; gap: 8px; }
+    .co2-label { width: 80px; font-size: 12px; white-space: nowrap; }
+    .co2-bar-wrap {
+      flex: 1; height: 10px;
+      background: var(--colorNeutralBackground3, #f5f5f5);
+      border-radius: 5px; overflow: hidden;
+    }
+    .co2-bar-fill { height: 100%; border-radius: 5px; transition: width 0.7s ease; }
+    .co2-value { width: 48px; text-align: right; font-size: 12px; font-weight: 600; }
+    .co2-note  { font-size: 12px; color: #107c10; font-weight: 600; margin-top: 8px; text-align: right; }
+    .map-card {
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; margin-top: 12px;
+      overflow: hidden; min-height: 220px;
+    }
+    #leaflet-map { width: 100%; height: 100%; min-height: 220px; }
+</head>
+<body>
+  <div id="root"><div style="padding:24px;color:#888">Loading form…</div></div>
+  <script type="module">
+    import { App } from 'https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps/+esm';
+    import { webLightTheme, webDarkTheme } from 'https://cdn.jsdelivr.net/npm/@fluentui/tokens/+esm';
+
+    /* ── State ───────────────────────────────────────────────────────────── */
+    let currentData = null;
+    let editMode    = false;
+    let savedEmail  = '';
+    let lastError   = null;
+    let mapInstance = null;
+
+    /* ── Theme ───────────────────────────────────────────────────────────── */
+    function applyTheme(theme) {
+      const tokens = theme === 'dark' ? webDarkTheme : webLightTheme;
+      for (const [k, v] of Object.entries(tokens))
+        document.documentElement.style.setProperty('--' + k, v);
+      document.body.style.background = theme === 'dark'
+        ? 'var(--colorNeutralBackground1,#292929)'
+        : 'var(--colorNeutralBackground1,#fff)';
+      document.body.style.color = theme === 'dark'
+        ? 'var(--colorNeutralForeground1,#e0e0e0)'
+        : 'var(--colorNeutralForeground1,#242424)';
+    }
+
+    /* ── Utilities ───────────────────────────────────────────────────────── */
+    function esc(s) {
+      if (s == null) return '';
+      const d = document.createElement('div');
+      d.textContent = String(s);
+      return d.innerHTML;
+    }
+
+    /** Returns null for empty/whitespace strings, otherwise trimmed string. */
+    function val(s) {
+      const str = (s == null) ? '' : String(s).trim();
+      return str === '' ? null : str;
+    }
+
+    /**
+     * Set a fluent-text-input value safely.
+     * Sets both the property (post-upgrade) and retries via setTimeout
+     * in case the web component hasn't upgraded yet.
+     */
+    function setVal(id, value) {
+      if (value == null) return;
+      const str = String(value);
+      const el = document.getElementById(id);
+      if (!el) return;
+      try { el.value = str; } catch (_) {}
+      // Retry after microtask flush in case element upgrades late
+      setTimeout(() => {
+        try {
+          const el2 = document.getElementById(id);
+          if (el2 && el2.value !== str) el2.value = str;
+        } catch (_) {}
+      }, 0);
+    }
+
+    /** Read a fluent-text-input value; fall back to `fallback` if empty. */
+    function readVal(id, fallback) {
+      const el = document.getElementById(id);
+      const v = el ? String(el.value ?? '').trim() : '';
+      return v !== '' ? v : (fallback != null ? String(fallback) : null);
+    }
+
+    /* ── Insight helpers ─────────────────────────────────────────────────── */
+
+    const CITY_COORDS = {
+      'Paris': [48.8566, 2.3522], 'Lyon': [45.7640, 4.8357],
+      'Marseille': [43.2965, 5.3698], 'Toulouse': [43.6047, 1.4442],
+      'Nice': [43.7102, 7.2620], 'Nantes': [47.2184, -1.5536],
+      'Strasbourg': [48.5734, 7.7521], 'Montpellier': [43.6108, 3.8767],
+      'Bordeaux': [44.8378, -0.5792], 'Lille': [50.6292, 3.0573],
+      'Rennes': [48.1173, -1.6778], 'Reims': [49.2583, 4.0317],
+      'Toulon': [43.1242, 5.9280], 'Grenoble': [45.1885, 5.7245],
+      'Dijon': [47.3220, 5.0415], 'Angers': [47.4784, -0.5632],
+      'Nîmes': [43.8367, 4.3601], 'Le Mans': [48.0061, 0.1996],
+      'Aix-en-Provence': [43.5297, 5.4474], 'Clermont-Ferrand': [45.7797, 3.0863],
+      'Tours': [47.3941, 0.6848], 'Limoges': [45.8354, 1.2644],
+      'Amiens': [49.8941, 2.2958], 'Metz': [49.1193, 6.1727],
+      'Perpignan': [42.6887, 2.8948], 'Brest': [48.3904, -4.4861],
+      'Caen': [49.1829, -0.3707], 'Orléans': [47.9029, 1.9093],
+      'Nancy': [48.6921, 6.1844], 'Rouen': [49.4432, 1.0993],
+      'Valenciennes': [50.3580, 3.5236], 'Poitiers': [46.5802, 0.3404],
+      'Besançon': [47.2378, 6.0241], 'Pau': [43.2951, -0.3707],
+      'Massy': [48.7253, 2.2725], 'Versailles': [48.8044, 2.1204],
+      'Arras': [50.2929, 2.7811], 'Chartres': [48.4469, 1.4885],
+      // Île-de-France stations
+      'Cité Universitaire': [48.8205, 2.3384],
+      'Nation': [48.8484, 2.3965], 'République': [48.8673, 2.3629],
+      'Bastille': [48.8532, 2.3692], 'Bercy': [48.8399, 2.3790],
+      'Saint-Michel': [48.8533, 2.3469], 'Châtelet': [48.8598, 2.3472],
+      'Gare du Nord': [48.8809, 2.3553], 'Gare de Lyon': [48.8448, 2.3735],
+      'Gare Montparnasse': [48.8407, 2.3214], 'Gare Saint-Lazare': [48.8759, 2.3248],
+      'Gare de l\'Est': [48.8767, 2.3590], 'Gare d\'Austerlitz': [48.8432, 2.3655],
+      'La Défense': [48.8915, 2.2380], 'Saint-Denis': [48.9362, 2.3573],
+      'Évry': [48.6258, 2.4430], 'Melun': [48.5400, 2.6530],
+      'Fontainebleau': [48.4088, 2.7014], 'Roissy': [49.0097, 2.5479],
+      'Palaiseau': [48.7139, 2.2447], 'Corbeil': [48.6135, 2.4820],
+      'Juvisy': [48.6909, 2.3703], 'Marne-la-Vallée': [48.8584, 2.7823],
+      'Chessy': [48.8692, 2.7770], 'Ivry': [48.8136, 2.3875],
+    };
+
+    function findCityCoords(cityStr) {
+      if (!cityStr) return null;
+      const s = String(cityStr).trim().toLowerCase();
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s === k.toLowerCase()) return v;
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s.startsWith(k.toLowerCase())) return v;
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s.includes(k.toLowerCase())) return v;
+      const parisKw = ['paris', 'saint-germain', 'montrouge', 'neuilly', 'issy',
+        'boulogne', 'courbevoie', 'colombes', 'rueil', 'nanterre',
+        'sceaux', 'clamart', 'bibliothèque', 'universitaire', 'nation'];
+      if (parisKw.some(kw => s.includes(kw))) return CITY_COORDS['Paris'];
+      return null;
+    }
+
+    function extractCityName(s) {
+      if (!s) return null;
+      return String(s).split(/\s*[-–]\s*/)[0].trim() || String(s).trim();
+    }
+
+    function haversineKm(c1, c2) {
+      const R = 6371, toRad = x => x * Math.PI / 180;
+      const dLat = toRad(c2[0] - c1[0]), dLon = toRad(c2[1] - c1[1]);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(c1[0])) * Math.cos(toRad(c2[0])) * Math.sin(dLon/2)**2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+    }
+
+    function calcDurationStr(dep, arr) {
+      if (!dep || !arr) return null;
+      const parse = s => { const [h, m] = String(s).split(':').map(Number); return h*60 + m; };
+      let mins = parse(arr) - parse(dep);
+      if (mins <= 0) mins += 1440;
+      const h = Math.floor(mins/60), m = mins % 60;
+      return h > 0 ? `${h}h${String(m).padStart(2,'0')}` : `${m} min`;
+    }
+
+    function co2Bar(label, grams, maxGrams, color) {
+      const kg = (grams / 1000).toFixed(1);
+      const pct = maxGrams > 0 ? Math.round((grams / maxGrams) * 100) : 0;
+      return `<div class="co2-bar-row">
+        <div class="co2-label">${label}</div>
+        <div class="co2-bar-wrap"><div class="co2-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        <div class="co2-value">${kg} kg</div>
+      </div>`;
+    }
+
+    function renderInsights(d) {
+      const j = d.aller || d.retour;
+      if (!j) return '';
+      const dep = val(j.departure), arr = val(j.arrival);
+      const duration = val(j.duration) ?? (dep && arr ? calcDurationStr(dep, arr) : null);
+      const fromCoords = findCityCoords(j.from), toCoords = findCityCoords(j.to);
+      const distKm = (fromCoords && toCoords) ? haversineKm(fromCoords, toCoords) : null;
+      const fromCity = extractCityName(j.from) ?? j.from ?? '';
+      const toCity   = extractCityName(j.to)   ?? j.to   ?? '';
+
+      const timelineHtml = `
+        <div class="insight-card">
+          <div class="section-title">🗓️ Outbound journey overview</div>
+          <div class="timeline-row">
+            <div class="tl-city">
+              <div class="tl-time">${dep ? esc(dep) : '--:--'}</div>
+              <div class="tl-name">${esc(fromCity)}</div>
+            </div>
+            <div class="tl-track">
+              <div class="tl-line"><div class="tl-train">🚆</div></div>
+              ${duration ? `<div class="tl-dur">${esc(duration)}</div>` : ''}
+              ${distKm   ? `<div class="tl-dist">${distKm} km</div>`  : ''}
+            </div>
+            <div class="tl-city">
+              <div class="tl-time">${arr ? esc(arr) : '--:--'}</div>
+              <div class="tl-name">${esc(toCity)}</div>
+            </div>
+          </div>
+        </div>`;
+
+      const co2Train = distKm ? Math.round(distKm * 3.7)  : null;
+      const co2Car   = distKm ? Math.round(distKm * 158)  : null;
+      const co2Plane = distKm ? Math.round(distKm * 255)  : null;
+      const saving   = (co2Train && co2Plane) ? ((co2Plane - co2Train) / 1000).toFixed(1) : null;
+
+      const co2Html = co2Train ? `
+        <div class="insight-card">
+          <div class="section-title">🌱 Estimated carbon impact (per passenger)</div>
+          <div class="co2-grid">
+            ${co2Bar('🚆 Train',   co2Train, co2Plane, '#107c10')}
+            ${co2Bar('🚗 Car', co2Car,   co2Plane, '#e67e22')}
+            ${co2Bar('✈️ Plane',   co2Plane, co2Plane, '#c4314b')}
+          </div>
+          ${saving ? `<div class="co2-note">Savings vs plane: <strong>${saving} kg CO₂</strong> 🌿</div>` : ''}
+        </div>` : '';
+
+      const mapHtml = (fromCoords && toCoords)
+        ? `<div class="map-card"><div id="leaflet-map"></div></div>` : '';
+
+      return timelineHtml + co2Html + mapHtml;
+    }
+
+    function initMap(d) {
+      const WL = window.L;
+      if (!WL) return;
+      const j = d?.aller || d?.retour;
+      if (!j) return;
+      const fromCoords = findCityCoords(j.from);
+      const toCoords   = findCityCoords(j.to);
+      if (!fromCoords || !toCoords) return;
+      setTimeout(() => {
+        const container = document.getElementById('leaflet-map');
+        if (!container) return;
+        const mapCard = container.closest('.map-card');
+        if (mapCard) {
+          const top = mapCard.getBoundingClientRect().top + window.scrollY;
+          const remaining = window.innerHeight - top - 20;
+          const h = Math.max(220, remaining);
+          mapCard.style.height = h + 'px';
+          container.style.height = h + 'px';
+        }
+        if (mapInstance) { try { mapInstance.remove(); } catch(_) {} mapInstance = null; }
+        mapInstance = WL.map(container, { zoomControl: true, scrollWheelZoom: false });
+        WL.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+          subdomains: 'abcd', maxZoom: 18
+        }).addTo(mapInstance);
+        const fromCity = extractCityName(j.from) ?? '';
+        const toCity   = extractCityName(j.to)   ?? '';
+        WL.marker(fromCoords).addTo(mapInstance).bindPopup(`🚉 ${fromCity}`).openPopup();
+        WL.marker(toCoords).addTo(mapInstance).bindPopup(`🏁 ${toCity}`);
+        WL.polyline([fromCoords, toCoords], { color: '#0f6cbd', weight: 3, dashArray: '6 5' }).addTo(mapInstance);
+        mapInstance.fitBounds(WL.latLngBounds([fromCoords, toCoords]), { padding: [40, 40] });
+        mapInstance.invalidateSize();
+      }, 200);
+    }
+
+    /* ── Section HTML builders ───────────────────────────────────────────── */
+
+    /**
+     * Renders one detail cell.
+     * In edit mode: always renders an input (even if value is empty).
+     * In view mode: omits the cell when value is empty.
+     */
+    function detailItem(label, value, inputId, alwaysShow = false) {
+      if (editMode) {
+        return `<div class="detail-item">
+          <label>${esc(label)}</label>
+          <fluent-text-input id="${inputId}" class="detail-input" size="small"></fluent-text-input>
+        </div>`;
+      }
+      if (!alwaysShow && !val(value)) return '';
+      return `<div class="detail-item">
+        <label>${esc(label)}</label>
+        <span>${val(value) ? esc(value) : '—'}</span>
+      </div>`;
+    }
+
+    function journeySection(label, prefix, j) {
+      if (!j) return '';
+      const icon = (j.train && /^(AA|UA|BA|AF|LH|EZY|FR)/i.test(String(j.train))) ? '✈️' : '🚆';
+
+      const routeHtml = editMode
+        ? `<div class="route-row">
+             <fluent-text-input id="e-${prefix}-from" class="route-input"></fluent-text-input>
+             <span class="arrow">→</span>
+             <fluent-text-input id="e-${prefix}-to" class="route-input"></fluent-text-input>
+           </div>`
+        : `<div class="route-row">
+             <span>${esc(j.from ?? '')}</span>
+             <span class="arrow">→</span>
+             <span>${esc(j.to ?? '')}</span>
+           </div>`;
+
+      return `<div class="section">
+        <div class="section-title">${icon} ${esc(label)} journey</div>
+        ${routeHtml}
+        <div class="detail-grid">
+          ${j.date     ? detailItem('Date', j.date, `e-${prefix}-date`) : ''}
+          ${detailItem('Departure', j.departure, `e-${prefix}-dep`)}
+          ${detailItem('Arrival', j.arrival, `e-${prefix}-arr`)}
+          ${j.duration ? detailItem('Duration', j.duration, `e-${prefix}-dur`) : ''}
+          ${detailItem('Train no.', j.train, `e-${prefix}-trn`, true)}
+        </div>
+      </div>`;
+    }
+
+    function hotelSection(h) {
+      if (!h || !val(h.name)) return '';
+      const nights = h.nights ? `${h.nights} night${h.nights > 1 ? 's' : ''}` : '';
+
+      const nameHtml = editMode
+        ? `<div class="route-row">
+             <fluent-text-input id="e-hotel-name" class="route-input" style="flex:1"></fluent-text-input>
+           </div>`
+        : `<div class="route-row"><span>${esc(h.name)}</span></div>`;
+
+      return `<div class="section">
+        <div class="section-title">🏨 Accommodation</div>
+        ${nameHtml}
+        <div class="detail-grid">
+          ${detailItem('Check-in', h.checkin, 'e-hotel-ci')}
+          ${detailItem('Check-out', h.checkout, 'e-hotel-co')}
+          ${nights ? `<div class="detail-item"><label>Duration</label><span>${esc(nights)}</span></div>` : ''}
+        </div>
+      </div>`;
+    }
+
+    /* ── Primary form render ─────────────────────────────────────────────── */
+    function renderForm() {
+      const d = currentData;
+      const root = document.getElementById('root');
+
+      root.innerHTML = `
+        <div class="title-row">
+          <h2>🗒️ New travel request</h2>
+          <fluent-button id="btn-edit" appearance="outline" size="small">
+            ${editMode ? 'Cancel editing ✕' : 'Edit ✏️'}
+          </fluent-button>
+        </div>
+
+        ${d.aller  ? journeySection('Outbound', 'aller',  d.aller)  : ''}
+        ${d.retour ? journeySection('Return', 'retour', d.retour) : ''}
+        ${d.hotel  ? hotelSection(d.hotel) : ''}
+
+        <div id="error-msg" class="error-msg${lastError ? ' visible' : ''}">
+          ${lastError ? `⚠️ ${esc(lastError)}` : ''}
+        </div>
+
+        <div class="actions-bar" id="actions-bar">
+          <fluent-button id="btn-cancel" appearance="outline">Cancel ❌</fluent-button>
+          <fluent-button id="btn-confirm" appearance="primary">Confirm ✅</fluent-button>
+        </div>
+
+        ${renderInsights(d)}
+      `;
+
+      /* Pre-fill edit inputs with current data values */
+      if (editMode && d.aller) {
+        setVal('e-aller-from', d.aller.from);
+        setVal('e-aller-to',   d.aller.to);
+        setVal('e-aller-date', d.aller.date);
+        setVal('e-aller-dep',  d.aller.departure);
+        setVal('e-aller-arr',  d.aller.arrival);
+        setVal('e-aller-dur',  d.aller.duration);
+        setVal('e-aller-trn',  d.aller.train);
+      }
+      if (editMode && d.retour) {
+        setVal('e-retour-from', d.retour.from);
+        setVal('e-retour-to',   d.retour.to);
+        setVal('e-retour-date', d.retour.date);
+        setVal('e-retour-dep',  d.retour.departure);
+        setVal('e-retour-arr',  d.retour.arrival);
+        setVal('e-retour-dur',  d.retour.duration);
+        setVal('e-retour-trn',  d.retour.train);
+      }
+      if (editMode && d.hotel) {
+        setVal('e-hotel-name', d.hotel.name);
+        setVal('e-hotel-ci',   d.hotel.checkin);
+        setVal('e-hotel-co',   d.hotel.checkout);
+      }
+
+      /* ── Event bindings ── */
+
+      // Toggle edit mode
+      document.getElementById('btn-edit')?.addEventListener('click', () => {
+        editMode = !editMode;
+        lastError = null;
+        renderForm();
+      });
+
+      // Cancel demand entirely
+      document.getElementById('btn-cancel')?.addEventListener('click', renderCancelled);
+
+      // Confirm
+      document.getElementById('btn-confirm')?.addEventListener('click', handleConfirm);
+
+      // Init map
+      initMap(d);
+    }
+
+    /* ── Apply edited field values back into currentData ─────────────────── */
+    function applyEditsToData() {
+      if (!editMode || !currentData) return;
+      const d = currentData;
+      if (d.aller) {
+        d.aller.from      = readVal('e-aller-from', d.aller.from)      ?? d.aller.from;
+        d.aller.to        = readVal('e-aller-to',   d.aller.to)        ?? d.aller.to;
+        d.aller.departure = readVal('e-aller-dep',  d.aller.departure) ?? d.aller.departure;
+        d.aller.arrival   = readVal('e-aller-arr',  d.aller.arrival)   ?? d.aller.arrival;
+        d.aller.train     = readVal('e-aller-trn',  d.aller.train)     ?? d.aller.train;
+      }
+      if (d.retour) {
+        d.retour.from      = readVal('e-retour-from', d.retour.from)      ?? d.retour.from;
+        d.retour.to        = readVal('e-retour-to',   d.retour.to)        ?? d.retour.to;
+        d.retour.departure = readVal('e-retour-dep',  d.retour.departure) ?? d.retour.departure;
+        d.retour.arrival   = readVal('e-retour-arr',  d.retour.arrival)   ?? d.retour.arrival;
+        d.retour.train     = readVal('e-retour-trn',  d.retour.train)     ?? d.retour.train;
+      }
+      if (d.hotel) {
+        d.hotel.name     = readVal('e-hotel-name', d.hotel.name)     ?? d.hotel.name;
+        d.hotel.checkin  = readVal('e-hotel-ci',   d.hotel.checkin)  ?? d.hotel.checkin;
+        d.hotel.checkout = readVal('e-hotel-co',   d.hotel.checkout) ?? d.hotel.checkout;
+      }
+    }
+
+    /* ── Build createDemand args from currentData ────────────────────────── */
+    function collectArgs() {
+      const d = currentData;
+      const args = {};
+
+      if (savedEmail) args.employeeEmail = savedEmail;
+      // Email is auto-resolved by the MCP server via Microsoft Graph
+
+      if (d.aller) {
+        const from = val(d.aller.from);
+        const to   = val(d.aller.to);
+        const dep  = val(d.aller.departure);
+        const date = val(d.aller.date);
+        if (from && to) {
+          // Auto-generate a distinctive request name: "Paris → Lille · 08:14 – 4 May 2026"
+          args.demandName = `${from} → ${to}${dep ? ' · ' + dep : ''}${date ? ' – ' + date : ''}`;
+        }
+        if (from)               args.outboundDepartureCity   = from;
+        if (to)                 args.outboundArrivalCity     = to;
+        if (dep)                args.outboundDepartureTime   = dep;
+        if (val(d.aller.arrival)) args.outboundArrivalTime   = val(d.aller.arrival);
+        if (val(d.aller.train)) args.outboundTransportNumber = val(d.aller.train);
+        // Note: d.aller.date is a human-readable string ("5 May 2026"), not ISO 8601 — omit.
+      }
+      if (d.retour) {
+        if (val(d.retour.from))      args.returnDepartureCity   = val(d.retour.from);
+        if (val(d.retour.to))        args.returnArrivalCity     = val(d.retour.to);
+        if (val(d.retour.departure)) args.returnDepartureTime   = val(d.retour.departure);
+        if (val(d.retour.arrival))   args.returnArrivalTime     = val(d.retour.arrival);
+        if (val(d.retour.train))     args.returnTransportNumber = val(d.retour.train);
+      }
+      if (d.hotel) {
+        if (val(d.hotel.name)) args.hotelName = val(d.hotel.name);
+        const n = parseFloat(d.hotel.nights);
+        if (isFinite(n) && n > 0) args.hotelNights = Math.round(n);
+      }
+
+      return args;
+    }
+
+    /* ── Confirm handler ─────────────────────────────────────────────────── */
+    async function handleConfirm() {
+      // Commit any edited fields to currentData, then leave edit mode
+      if (editMode) {
+        applyEditsToData();
+        editMode = false;
+      }
+
+      // Disable all buttons to prevent double-submission
+      ['btn-confirm', 'btn-cancel', 'btn-edit'].forEach(id =>
+        document.getElementById(id)?.setAttribute('disabled', '')
+      );
+
+      // Replace actions bar with loading spinner
+      const bar = document.getElementById('actions-bar');
+      if (bar) {
+        bar.innerHTML = `
+          <div class="loading-state">
+            <fluent-spinner></fluent-spinner>
+            <span>Creating request…</span>
+          </div>`;
+      }
+
+      // Clear any previous inline error
+      lastError = null;
+      const errEl = document.getElementById('error-msg');
+      if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
+
+      // Call the tool
+      const args = collectArgs();
+      try {
+        const result = await app.callServerTool({ name: 'createDemand', arguments: args });
+
+        if (result?.isError) {
+          const msg = val(result.structuredContent?.message)
+            ?? val(result.content?.[0]?.text)
+            ?? 'An error occurred while creating the request.';
+          lastError = msg;
+          renderForm();
+          return;
+        }
+
+        const sc = result?.structuredContent;
+        if (sc?.created === true) {
+          renderSuccess(val(sc.id));
+        } else {
+          lastError = 'Unexpected server response. Please try again.';
+          renderForm();
+        }
+      } catch (err) {
+        lastError = val(err?.message) ?? 'Unexpected network or server error.';
+        renderForm();
+      }
+    }
+
+    /** Show an error message inline without re-rendering the full form. */
+    function showInlineError(msg) {
+      const errEl = document.getElementById('error-msg');
+      if (errEl) {
+        errEl.textContent = '⚠️ ' + msg;
+        errEl.classList.add('visible');
+      }
+    }
+
+    /* ── Success render ──────────────────────────────────────────────────── */
+    function renderSuccess(id) {
+      document.getElementById('root').innerHTML = `
+        <div class="title-row">
+          <h2>🗒️ New travel request</h2>
+        </div>
+        <div class="success-card">
+          <div class="success-icon">✅</div>
+          <div class="success-title">Request created successfully&nbsp;!</div>
+          ${id ? `<div class="success-id">ID&nbsp;: ${esc(id)}</div>` : ''}
+        </div>`;
+    }
+
+    /* ── Cancelled render ────────────────────────────────────────────────── */
+    function renderCancelled() {
+      document.getElementById('root').innerHTML = `
+        <div class="title-row">
+          <h2>🗒️ New travel request</h2>
+        </div>
+        <div class="cancelled-msg">❌ Request cancelled.</div>`;
+    }
+
+    /* ── Entry point: receives showDemandForm result ─────────────────────── */
+    function initForm(data) {
+      if (!data || (!data.aller && !data.retour && !data.hotel)) {
+        document.getElementById('root').innerHTML =
+          `<div class="no-data">⚠️ No data received for the form.</div>`;
+        return;
+      }
+      currentData = data;
+      editMode    = false;
+      lastError   = null;
+      savedEmail  = data.employeeEmail ?? '';
+      renderForm();
+    }
+
+    /* ── MCP App setup ───────────────────────────────────────────────────── */
+    const app = new App({ name: 'demand-form', version: '2.0.0' });
+
+    app.ontoolresult = (result) => {
+      const data = result.structuredContent;
+      // Ignore createDemand results that may come through ontoolresult
+      if (!data || data.created === true) return;
+      initForm(data);
+    };
+
+    app.onhostcontextchanged = (ctx) => { if (ctx.theme) applyTheme(ctx.theme); };
+    app.onteardown = () => ({});
+
+    await app.connect();
+    const ctx = app.getHostContext();
+    if (ctx?.theme) applyTheme(ctx.theme);
+  </script>
+</body>
+</html>

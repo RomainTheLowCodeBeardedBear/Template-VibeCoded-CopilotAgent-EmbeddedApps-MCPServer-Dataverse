@@ -1,0 +1,254 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json",
+  "schema_version": "v2.4",
+  "namespace": "sncfv3",
+  "name_for_human": "SNCF Train V3${{APP_NAME_SUFFIX}}",
+  "description_for_human": "Search SNCF journeys, schedules, and stations via the Navitia API",
+  "description_for_model": "Rail travel and request management plugin. SNCF: 1) searchPlaces to convert a city/station into an ID, 2) searchJourneys for journeys (HTML widget), 3) getDepartures for departures. Dataverse: listDemands to list requests (widget), createDemand to create, updateDemand to modify.",
+  "functions": [
+    {
+      "name": "searchPlaces",
+      "description": "Converts a city or station name into a technical SNCF/Navitia ID. ALWAYS call first. Example: q=Paris returns admin:fr:75056, q=Lyon returns admin:fr:69123."
+    },
+    {
+      "name": "searchJourneys",
+      "description": "Calculates train journeys between two places. Use IDs from searchPlaces (e.g. from=admin:fr:75056&to=admin:fr:69123 for Paris-Lyon). Displays an interactive HTML widget with schedules."
+    },
+    {
+      "name": "getDepartures",
+      "description": "Real-time departure board for a station. Use a stop_area ID from searchPlaces (e.g. stop_area:SNCF:87391003 for Paris Montparnasse)."
+    },
+    {
+      "name": "listDemands",
+      "description": "Retrieves and displays the list of travel requests from Dataverse in a visual widget."
+    },
+    {
+      "name": "createDemand",
+      "description": "Creates a new travel request in Dataverse after user confirmation."
+    },
+    {
+      "name": "updateDemand",
+      "description": "Updates an existing travel request in Dataverse."
+    },
+    {
+      "name": "showDemandForm",
+      "description": "Displays a pre-filled travel request creation form. Call after the user has chosen their outbound journey (and optionally return). The widget prompts for confirmation in the chat."
+    }
+  ],
+  "runtimes": [
+    {
+      "type": "RemoteMCPServer",
+      "spec": {
+        "url": "${{OPENAPI_SERVER_URL}}/mcp",
+        "x-mcp_tool_description": {
+          "tools": [
+            {
+              "name": "searchPlaces",
+              "description": "Converts a city or station name into a technical SNCF/Navitia ID. ALWAYS call first. Example: q=Paris returns admin:fr:75056, q=Lyon returns admin:fr:69123.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "q": { "type": "string", "description": "Name of the city or station to search" }
+                },
+                "required": ["q"],
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "annotations": { "readOnlyHint": true },
+              "execution": { "taskSupport": "forbidden" }
+            },
+            {
+              "name": "searchJourneys",
+              "description": "Calculates train journeys between two places. Use IDs from searchPlaces (e.g. from=admin:fr:75056&to=admin:fr:69123 for Paris-Lyon). Displays an interactive HTML widget with schedules.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "from": { "type": "string", "description": "Origin ID (e.g. admin:fr:75056 for Paris)" },
+                  "to": { "type": "string", "description": "Destination ID (e.g. admin:fr:69123 for Lyon)" },
+                  "datetime": { "type": "string", "description": "Departure date/time in YYYYMMDDTHHmmss format (e.g. 20260501T090000)" },
+                  "count": { "type": "number", "description": "Number of journeys to return (default: 5)" }
+                },
+                "required": ["from", "to"],
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "annotations": { "readOnlyHint": true },
+              "execution": { "taskSupport": "forbidden" },
+              "_meta": {
+                "ui": {
+                  "resourceUri": "ui://sncf/journeys.html"
+                },
+                "ui/resourceUri": "ui://sncf/journeys.html"
+              }
+            },
+            {
+              "name": "getDepartures",
+              "description": "Real-time departure board for a station. Use a stop_area ID from searchPlaces (e.g. stop_area:SNCF:87391003 for Paris Montparnasse).",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "stop_area_id": { "type": "string", "description": "stop_area ID (e.g. stop_area:SNCF:87391003)" },
+                  "datetime": { "type": "string", "description": "Date/time in YYYYMMDDTHHmmss format" },
+                  "count": { "type": "number", "description": "Number of departures to return (default: 10)" }
+                },
+                "required": ["stop_area_id"],
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "annotations": { "readOnlyHint": true },
+              "execution": { "taskSupport": "forbidden" }
+            },
+            {
+              "name": "listDemands",
+              "description": "Retrieves and displays the list of travel requests from Dataverse in a visual widget. Can filter by employee email.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "email": { "type": "string", "description": "Employee email to filter their requests (e.g. user@company.com). Omit to list everything." }
+                },
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "annotations": { "readOnlyHint": true },
+              "execution": { "taskSupport": "forbidden" },
+              "_meta": {
+                "ui": { "resourceUri": "ui://sncf/demands-list.html" },
+                "ui/resourceUri": "ui://sncf/demands-list.html"
+              }
+            },
+            {
+              "name": "createDemand",
+              "description": "Creates a new travel request in Dataverse after user confirmation.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "demandName":             { "type": "string", "description": "Request title — generate automatically e.g. 'Paris → Lille · 08:14 – 4 May 2026'" },
+                  "employeeEmail":           { "type": "string", "description": "Employee email" },
+                  "outboundDepartureCity":   { "type": "string", "description": "Outbound departure city" },
+                  "outboundArrivalCity":     { "type": "string", "description": "Outbound arrival city" },
+                  "outboundDepartureDate":   { "type": "string", "description": "Outbound departure date (ISO 8601)" },
+                  "outboundDepartureTime":   { "type": "string", "description": "Outbound departure time (e.g. 08:00)" },
+                  "outboundArrivalTime":     { "type": "string", "description": "Outbound arrival time (e.g. 09:56)" },
+                  "outboundTransportNumber": { "type": "string", "description": "Outbound transport number (e.g. TGV 6601)" },
+                  "returnDepartureCity":     { "type": "string", "description": "Return departure city" },
+                  "returnArrivalCity":       { "type": "string", "description": "Return arrival city" },
+                  "returnDepartureDate":     { "type": "string", "description": "Return departure date (ISO 8601)" },
+                  "returnDepartureTime":     { "type": "string", "description": "Return departure time" },
+                  "returnArrivalTime":       { "type": "string", "description": "Return arrival time" },
+                  "returnTransportNumber":   { "type": "string", "description": "Return transport number" },
+                  "hotelName":               { "type": "string", "description": "Hotel name" },
+                  "hotelCheckinDate":        { "type": "string", "description": "Hotel check-in date (ISO 8601)" },
+                  "hotelCheckoutDate":       { "type": "string", "description": "Hotel check-out date (ISO 8601)" },
+                  "hotelNights":             { "type": "number", "description": "Number of nights at the hotel" }
+                },
+                "required": ["employeeEmail", "outboundDepartureCity", "outboundArrivalCity"],
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "execution": { "taskSupport": "forbidden" }
+            },
+            {
+              "name": "updateDemand",
+              "description": "Updates an existing travel request in Dataverse.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id":     { "type": "string", "description": "Request ID (Dataverse GUID)" },
+                  "fields": { "type": "object", "description": "Fields to update (Dataverse logical names)" }
+                },
+                "required": ["id", "fields"],
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "execution": { "taskSupport": "forbidden" }
+            },
+            {
+              "name": "showDemandForm",
+              "description": "Displays a visual summary of the request before creation. Conditional sections: include only what has been collected (outbound, return, hotel).",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "aller": {
+                    "type": "object",
+                    "description": "Outbound journey — omit if absent",
+                    "properties": {
+                      "from":      { "type": "string" },
+                      "to":        { "type": "string" },
+                      "date":      { "type": "string" },
+                      "departure": { "type": "string" },
+                      "arrival":   { "type": "string" },
+                      "duration":  { "type": "string" },
+                      "train":     { "type": "string" }
+                    },
+                    "required": ["from", "to"]
+                  },
+                  "retour": {
+                    "type": "object",
+                    "description": "Return journey — omit if absent",
+                    "properties": {
+                      "from":      { "type": "string" },
+                      "to":        { "type": "string" },
+                      "date":      { "type": "string" },
+                      "departure": { "type": "string" },
+                      "arrival":   { "type": "string" },
+                      "duration":  { "type": "string" },
+                      "train":     { "type": "string" }
+                    },
+                    "required": ["from", "to"]
+                  },
+                  "hotel": {
+                    "type": "object",
+                    "description": "Accommodation — omit if absent",
+                    "properties": {
+                      "name":     { "type": "string" },
+                      "checkin":  { "type": "string" },
+                      "checkout": { "type": "string" },
+                      "nights":   { "type": "number" }
+                    },
+                    "required": ["name"]
+                  },
+                  "employeeEmail": {
+                    "type": "string",
+                    "description": "Employee email — prefill from user context if available"
+                  }
+                },
+                "additionalProperties": false,
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "execution": { "taskSupport": "forbidden" },
+              "_meta": {
+                "ui": { "resourceUri": "ui://sncf/demand-form.html" },
+                "ui/resourceUri": "ui://sncf/demand-form.html"
+              }
+            }
+          ]
+        }
+      },
+      "run_for_functions": [
+        "searchPlaces",
+        "searchJourneys",
+        "getDepartures",
+        "listDemands",
+        "createDemand",
+        "updateDemand",
+        "showDemandForm"
+      ]
+    }
+  ],
+  "capabilities": {
+    "conversation_starters": [
+      {
+        "text": "Find me a Paris-Lyon train tomorrow morning"
+      },
+      {
+        "text": "Create a Paris-Lyon travel request for 15 May"
+      },
+      {
+        "text": "List my ongoing travel requests"
+      },
+      {
+        "text": "What are the next departures from Montparnasse?"
+      }
+    ]
+  }
+}

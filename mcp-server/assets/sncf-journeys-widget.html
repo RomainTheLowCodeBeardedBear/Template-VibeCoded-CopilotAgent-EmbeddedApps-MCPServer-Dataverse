@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SNCF Journeys Widget</title>
+  <script src="https://unpkg.com/@fluentui/web-components@beta/dist/web-components.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    /* ── Detail view ─────────────────────────────────── */
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--colorBrandForeground1, #0078d4);
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 4px 0;
+      margin-bottom: 16px;
+      font-family: inherit;
+    }
+    .back-btn:hover { text-decoration: underline; }
+
+    .detail-header { margin-bottom: 20px; }
+    .detail-route {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+      margin-bottom: 4px;
+    }
+    .detail-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .detail-date {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+    .detail-co2 {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground3, #616161);
+      margin-left: auto;
+    }
+
+    /* ── Timeline ─────────────────────────────────────── */
+    .timeline { display: flex; flex-direction: column; margin-bottom: 16px; }
+
+    .tl-stop {
+      display: grid;
+      grid-template-columns: 52px 16px 1fr;
+      align-items: start;
+      gap: 0 8px;
+      min-height: 28px;
+    }
+    .tl-time {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+      text-align: right;
+      padding-top: 2px;
+      line-height: 1.2;
+    }
+    .tl-time.small {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+    .tl-dot-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .tl-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--colorBrandBackground, #0078d4);
+      box-shadow: 0 0 0 2px var(--colorBrandBackground, #0078d4);
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+    .tl-dot.small {
+      width: 8px;
+      height: 8px;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+      box-shadow: 0 0 0 2px var(--colorNeutralStroke1, #bdbdbd);
+      margin-top: 5px;
+    }
+    .tl-line {
+      width: 2px;
+      flex: 1;
+      min-height: 12px;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+    }
+    .tl-line.brand { background: var(--colorBrandBackground, #0078d4); }
+    .tl-line.dashed {
+      background: repeating-linear-gradient(
+        to bottom,
+        var(--colorNeutralStroke1, #bdbdbd) 0px,
+        var(--colorNeutralStroke1, #bdbdbd) 4px,
+        transparent 4px,
+        transparent 8px
+      );
+    }
+
+    .tl-label { padding-top: 2px; padding-bottom: 6px; }
+    .tl-station {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--colorNeutralForeground1);
+    }
+    .tl-station.small {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+
+    .tl-train-info {
+      display: grid;
+      grid-template-columns: 52px 16px 1fr;
+      gap: 0 8px;
+      min-height: 36px;
+    }
+    .tl-train-body {
+      background: var(--colorNeutralBackground2, #f5f5f5);
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tl-train-text {
+      font-size: 0.78rem;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+
+    .tl-walk {
+      display: grid;
+      grid-template-columns: 52px 16px 1fr;
+      gap: 0 8px;
+      min-height: 28px;
+      align-items: center;
+    }
+    .tl-walk-label {
+      font-size: 0.8rem;
+      color: var(--colorNeutralForeground3, #616161);
+      font-style: italic;
+      padding: 4px 0;
+    }
+
+    /* ── List view clickable cards ────────────────────── */
+    .journey-card { cursor: pointer; }
+    .journey-card:focus-visible {
+      outline: 2px solid var(--colorBrandBackground, #0078d4);
+      outline-offset: 2px;
+    }
+    .card-detail-hint {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    /* ── Master-detail (fullscreen panel) ─────────────── */
+    .md-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; }
+    .md-card {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .md-card:hover { background: var(--colorNeutralBackground2, #f5f5f5); }
+    .md-card:focus-visible { outline: 2px solid var(--colorBrandBackground, #0078d4); outline-offset: 2px; }
+    .md-card.selected {
+      background: var(--colorBrandBackground2, #ebf3fb);
+      border-color: var(--colorBrandBackground, #0078d4);
+    }
+    .md-card-check { width: 14px; font-size: 0.7rem; color: var(--colorBrandBackground, #0078d4); flex-shrink: 0; }
+    .md-times { font-size: 0.875rem; font-weight: 600; min-width: 110px; white-space: nowrap; }
+    .md-dur { font-size: 0.75rem; font-weight: 600; color: var(--colorNeutralForeground2, #424242); min-width: 32px; }
+    .md-transfer-lbl { font-size: 0.7rem; color: var(--colorNeutralForeground3, #616161); }
+    .md-co2 { font-size: 0.7rem; color: var(--colorNeutralForeground3, #616161); margin-left: auto; white-space: nowrap; }
+
+    .md-divider {
+      display: flex; align-items: center; gap: 8px; margin: 14px 0 16px;
+    }
+    .md-divider-line { flex: 1; height: 1px; background: var(--colorNeutralStroke2, #e0e0e0); }
+    .md-divider-label {
+      font-size: 0.68rem; font-weight: 600;
+      color: var(--colorNeutralForeground3, #616161);
+      text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap;
+    }
+  </style>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--fontFamilyBase, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--colorNeutralBackground1, #fff);
+      color: var(--colorNeutralForeground1, #242424);
+      overflow-x: hidden;
+    }
+
+    #widget-root { width: 100%; }
+
+    .widget-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .widget-header-icon { font-size: 20px; }
+    .widget-header-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+    }
+    .widget-header-subtitle {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground3, #616161);
+      margin-left: auto;
+    }
+
+    .journey-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .journey-card {
+      background: var(--colorNeutralBackground2, #f5f5f5);
+      border: 1px solid var(--colorNeutralStroke2, #e0e0e0);
+      border-radius: 12px;
+      padding: 12px 16px;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      cursor: default;
+    }
+    .journey-card.best {
+      border-color: var(--colorBrandBackground, #0078d4);
+      border-left: 3px solid var(--colorBrandBackground, #0078d4);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .journey-card:hover {
+        box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+        border-color: var(--colorNeutralStroke1, #bdbdbd);
+      }
+    }
+
+    .journey-times {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .journey-time-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 52px;
+    }
+    .journey-time {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+      line-height: 1.2;
+    }
+    .journey-station {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+      text-align: center;
+      max-width: 90px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .journey-middle {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .journey-duration {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .journey-line {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      gap: 4px;
+    }
+    .journey-line-dash {
+      flex: 1;
+      height: 1px;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+    }
+    .journey-line-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+    }
+    .journey-transfers {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+
+    .journey-footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .badge-ouigo    { background: #e1006c; color: #fff; }
+    .badge-tgv      { background: #CE0037; color: #fff; }
+    .badge-ter      { background: #007A53; color: #fff; }
+    .badge-intercites { background: #6C757D; color: #fff; }
+    .badge-default  { background: var(--colorNeutralBackground3, #ebebeb); color: var(--colorNeutralForeground1); }
+    .badge-best     { background: var(--colorBrandBackground, #0078d4); color: #fff; }
+
+    .journey-train-number {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .journey-co2 {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+    .journey-co2-icon { font-size: 0.75rem; }
+
+    .journey-date-badge {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+      background: var(--colorNeutralBackground3, #ebebeb);
+      border-radius: 4px;
+      padding: 1px 6px;
+      white-space: nowrap;
+    }
+
+    .choose-btn {
+      margin-left: auto;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--colorBrandBackground, #0078d4);
+      background: var(--colorBrandBackground, #0078d4);
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .choose-btn:hover:not(:disabled) { opacity: 0.85; }
+    .choose-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .choose-btn-detail {
+      margin-top: 16px;
+      padding: 8px 16px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 6px;
+      border: none;
+      background: var(--colorBrandBackground, #0078d4);
+      color: #fff;
+      cursor: pointer;
+    }
+    .choose-btn-detail:hover:not(:disabled) { opacity: 0.85; }
+    .choose-btn-detail:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* ── Inline demand form ────────────────────────────── */
+    .form-journey-summary {
+      background: var(--colorNeutralBackground2, #f5f5f5);
+      border: 1px solid var(--colorBrandBackground, #0078d4);
+      border-left: 4px solid var(--colorBrandBackground, #0078d4);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .form-journey-route {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+      margin-bottom: 6px;
+    }
+    .form-journey-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .form-field { margin-bottom: 14px; }
+    .form-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .form-row .form-field { flex: 1; min-width: 100px; margin-bottom: 14px; }
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--colorNeutralForeground2, #424242);
+      margin-bottom: 6px;
+    }
+    .form-input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 0.875rem;
+      font-family: inherit;
+      border: 1px solid var(--colorNeutralStroke1, #bdbdbd);
+      border-radius: 6px;
+      background: var(--colorNeutralBackground1, #fff);
+      color: var(--colorNeutralForeground1, #242424);
+      box-sizing: border-box;
+    }
+    .form-input:focus { outline: 2px solid var(--colorBrandBackground, #0078d4); border-color: transparent; }
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .form-btn-confirm {
+      padding: 8px 18px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 6px;
+      border: none;
+      background: var(--colorBrandBackground, #0078d4);
+      color: #fff;
+      cursor: pointer;
+    }
+    .form-btn-confirm:hover:not(:disabled) { opacity: 0.85; }
+    .form-btn-confirm:disabled { opacity: 0.5; cursor: not-allowed; }
+    .form-btn-back {
+      padding: 8px 14px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border-radius: 6px;
+      border: 1px solid var(--colorNeutralStroke1, #bdbdbd);
+      background: transparent;
+      color: var(--colorNeutralForeground1, #242424);
+      cursor: pointer;
+    }
+    .form-btn-back:hover { background: var(--colorNeutralBackground2, #f5f5f5); }
+    .form-error {
+      font-size: 12px;
+      color: var(--colorStatusDangerForeground1, #c4314b);
+      background: var(--colorStatusDangerBackground1, #fde7ec);
+      border: 1px solid var(--colorStatusDangerBorder1, #f1a4b0);
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+    }
+    .form-loading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.875rem;
+      color: var(--colorNeutralForeground2, #424242);
+      padding: 4px 0;
+    }
+    .form-success-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 24px 16px;
+      text-align: center;
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px;
+      margin-top: 4px;
+    }
+    .form-success-icon { font-size: 36px; }
+    .form-success-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--colorStatusSuccessForeground1, #107c10);
+    }
+    .form-success-id {
+      font-size: 12px;
+      font-family: monospace;
+      color: var(--colorNeutralForeground2, #424242);
+      background: var(--colorNeutralBackground3, #f5f5f5);
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 4px;
+      padding: 3px 10px;
+    }
+
+    .state-loading, .state-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 32px 16px;
+      text-align: center;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .state-error-icon { font-size: 2rem; }
+    .state-error-msg  { font-size: 0.875rem; }
+
+    /* ── Insights : timeline / CO₂ / map ── */
+    .insight-card {
+      border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+      border-radius: 8px; padding: 14px 16px; margin-top: 12px;
+    }
+    .insight-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--colorBrandForeground1, #0f6cbd);
+      margin-bottom: 10px;
+    }
+    .timeline-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+    .tl-city { text-align: center; min-width: 64px; }
+    .tl-time { font-size: 22px; font-weight: 700; color: var(--colorBrandForeground1, #0f6cbd); line-height: 1.1; }
+    .tl-name { font-size: 11px; color: var(--colorNeutralForeground2, #424242); font-weight: 500; }
+    .tl-track { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .tl-line { width: 100%; height: 4px; background: var(--colorBrandBackground, #0f6cbd); border-radius: 2px; position: relative; }
+    .tl-train { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: var(--colorNeutralBackground1,#fff); padding: 0 4px; font-size: 17px; }
+    .tl-dur  { font-size: 12px; font-weight: 600; }
+    .tl-dist { font-size: 11px; color: var(--colorNeutralForeground3, #888); }
+    .co2-grid  { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+    .co2-bar-row { display: flex; align-items: center; gap: 8px; }
+    .co2-label { width: 80px; font-size: 12px; white-space: nowrap; }
+    .co2-bar-wrap { flex: 1; height: 10px; background: var(--colorNeutralBackground3, #f5f5f5); border-radius: 5px; overflow: hidden; }
+    .co2-bar-fill { height: 100%; border-radius: 5px; transition: width 0.7s ease; }
+    .co2-value { width: 48px; text-align: right; font-size: 12px; font-weight: 600; }
+    .co2-note  { font-size: 12px; color: #107c10; font-weight: 600; margin-top: 8px; text-align: right; }
+    .map-card  { border: 1px solid var(--colorNeutralStroke1, #d1d1d1); border-radius: 8px; margin-top: 12px; overflow: hidden; min-height: 220px; }
+    #leaflet-map { width: 100%; height: 100%; min-height: 220px; }
+  </style>
+</head>
+<body>
+  <div id="widget-root"></div>
+
+  <script type="module">
+    import { App } from 'https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps/+esm';
+    import { webLightTheme, webDarkTheme } from 'https://cdn.jsdelivr.net/npm/@fluentui/tokens/+esm';
+
+    const root = document.getElementById('widget-root');
+
+    // ── State ──────────────────────────────────────────
+    let allJourneys = [];
+    let selectedIndex = null;
+    let mapInstance = null;
+
+    // ── Theme ──────────────────────────────────────────
+    function applyTheme(theme) {
+      const tokens = theme === 'dark' ? webDarkTheme : webLightTheme;
+      for (const [token, value] of Object.entries(tokens)) {
+        document.documentElement.style.setProperty('--' + token, value);
+      }
+      document.body.style.background = theme === 'dark'
+        ? 'var(--colorNeutralBackground1, #292929)'
+        : 'var(--colorNeutralBackground1, #fff)';
+      document.body.style.color = theme === 'dark'
+        ? 'var(--colorNeutralForeground1, #e0e0e0)'
+        : 'var(--colorNeutralForeground1, #242424)';
+    }
+
+    // ── Utils ──────────────────────────────────────────
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = String(text ?? '');
+      return div.innerHTML;
+    }
+    function formatTime(dt) {
+      if (!dt || dt.length < 13) return '--:--';
+      return dt.substring(9, 11) + ':' + dt.substring(11, 13);
+    }
+    function formatDate(dt) {
+      if (!dt || dt.length < 8) return '';
+      return `${dt.substring(6, 8)}/${dt.substring(4, 6)}/${dt.substring(0, 4)}`;
+    }
+    function formatDateFr(dt) {
+      if (!dt || dt.length < 8) return '';
+      const day   = parseInt(dt.substring(6, 8), 10);
+      const month = parseInt(dt.substring(4, 6), 10);
+      const year  = dt.substring(0, 4);
+      const months = ['Jan.','Feb.','Mar.','Apr.','May','Jun.','Jul.','Aug.','Sep.','Oct.','Nov.','Dec.'];
+      return `${day} ${months[month - 1] ?? ''} ${year}`;
+    }
+    function formatDuration(seconds) {
+      const s = parseInt(seconds, 10);
+      if (!isFinite(s)) return '--';
+      const h = Math.floor(s / 3600);
+      const min = Math.floor((s % 3600) / 60);
+      return h > 0 ? `${h}h${min.toString().padStart(2, '0')}` : `${min} min`;
+    }
+    function formatCO2(value) {
+      const v = parseFloat(value);
+      if (!isFinite(v)) return null;
+      if (v >= 1000) return (v / 1000).toFixed(2) + ' kg CO₂';
+      return Math.round(v) + ' g CO₂';
+    }
+    function shortName(name) {
+      if (!name) return '';
+      return name.replace(/\s*\([^)]+\)$/, '').trim();
+    }
+    function getTrainSection(journey) {
+      return (journey.sections ?? []).find(s => s.type === 'public_transport') ?? null;
+    }
+    function badgeClass(mode) {
+      const m = (mode ?? '').toLowerCase();
+      if (m.includes('ouigo')) return 'badge-ouigo';
+      if (m.includes('tgv')) return 'badge-tgv';
+      if (m.includes('ter')) return 'badge-ter';
+      if (m.includes('intercit')) return 'badge-intercites';
+      return 'badge-default';
+    }
+
+    // ── Insight helpers ────────────────────────────────
+    const CITY_COORDS = {
+      'Paris': [48.8566, 2.3522], 'Lyon': [45.7640, 4.8357],
+      'Marseille': [43.2965, 5.3698], 'Toulouse': [43.6047, 1.4442],
+      'Nice': [43.7102, 7.2620], 'Nantes': [47.2184, -1.5536],
+      'Strasbourg': [48.5734, 7.7521], 'Montpellier': [43.6108, 3.8767],
+      'Bordeaux': [44.8378, -0.5792], 'Lille': [50.6292, 3.0573],
+      'Rennes': [48.1173, -1.6778], 'Reims': [49.2583, 4.0317],
+      'Toulon': [43.1242, 5.9280], 'Grenoble': [45.1885, 5.7245],
+      'Dijon': [47.3220, 5.0415], 'Angers': [47.4784, -0.5632],
+      'Nîmes': [43.8367, 4.3601], 'Le Mans': [48.0061, 0.1996],
+      'Aix-en-Provence': [43.5297, 5.4474], 'Clermont-Ferrand': [45.7797, 3.0863],
+      'Tours': [47.3941, 0.6848], 'Limoges': [45.8354, 1.2644],
+      'Amiens': [49.8941, 2.2958], 'Metz': [49.1193, 6.1727],
+      'Perpignan': [42.6887, 2.8948], 'Brest': [48.3904, -4.4861],
+      'Caen': [49.1829, -0.3707], 'Orléans': [47.9029, 1.9093],
+      'Nancy': [48.6921, 6.1844], 'Rouen': [49.4432, 1.0993],
+      'Massy': [48.7253, 2.2725], 'Versailles': [48.8044, 2.1204],
+      'Valenciennes': [50.3580, 3.5236], 'Poitiers': [46.5802, 0.3404],
+      'Besançon': [47.2378, 6.0241], 'Pau': [43.2951, -0.3707],
+      'Arras': [50.2929, 2.7811], 'Chartres': [48.4469, 1.4885],
+      // Île-de-France stations
+      'Cité Universitaire': [48.8205, 2.3384],
+      'Nation': [48.8484, 2.3965], 'République': [48.8673, 2.3629],
+      'Bastille': [48.8532, 2.3692], 'Bercy': [48.8399, 2.3790],
+      'Saint-Michel': [48.8533, 2.3469], 'Châtelet': [48.8598, 2.3472],
+      'Gare du Nord': [48.8809, 2.3553], 'Gare de Lyon': [48.8448, 2.3735],
+      'Gare Montparnasse': [48.8407, 2.3214], 'Gare Saint-Lazare': [48.8759, 2.3248],
+      'Gare de l\'Est': [48.8767, 2.3590], 'Gare d\'Austerlitz': [48.8432, 2.3655],
+      'La Défense': [48.8915, 2.2380], 'Vincennes': [48.8476, 2.4388],
+      'Saint-Denis': [48.9362, 2.3573], 'Créteil': [48.7803, 2.4576],
+      'Évry': [48.6258, 2.4430], 'Melun': [48.5400, 2.6530],
+      'Fontainebleau': [48.4088, 2.7014], 'Roissy': [49.0097, 2.5479],
+      'Orly': [48.7262, 2.3655], 'Saclay': [48.7149, 2.1692],
+      'Palaiseau': [48.7139, 2.2447], 'Gif-sur-Yvette': [48.6958, 2.1322],
+      'Corbeil': [48.6135, 2.4820], 'Juvisy': [48.6909, 2.3703],
+      'Villeneuve': [48.7367, 2.4436], 'Choisy': [48.7649, 2.4048],
+      'Ivry': [48.8136, 2.3875], 'Vitry': [48.7874, 2.3952],
+      'Marne-la-Vallée': [48.8584, 2.7823], 'Chessy': [48.8692, 2.7770],
+    };
+
+    function findCityCoords(cityStr) {
+      if (!cityStr) return null;
+      const s = String(cityStr).trim().toLowerCase();
+      // Exact match
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s === k.toLowerCase()) return v;
+      // Starts with key
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s.startsWith(k.toLowerCase())) return v;
+      // Contains key
+      for (const [k, v] of Object.entries(CITY_COORDS))
+        if (s.includes(k.toLowerCase())) return v;
+      // Fallback: Paris area keywords → Paris coords
+      const parisKeywords = ['paris', 'saint-germain', 'montrouge', 'neuilly', 'issy',
+        'boulogne', 'courbevoie', 'asnières', 'colombes', 'rueil', 'nanterre',
+        'sceaux', 'clamart', 'montlhéry', 'bibliothèque', 'universitaire', 'nation'];
+      if (parisKeywords.some(kw => s.includes(kw))) return CITY_COORDS['Paris'];
+      return null;
+    }
+
+    function extractCityName(s) {
+      if (!s) return null;
+      return String(s).split(/\s*[-–]\s*/)[0].trim() || String(s).trim();
+    }
+
+    function haversineKm(c1, c2) {
+      const R = 6371, toRad = x => x * Math.PI / 180;
+      const dLat = toRad(c2[0]-c1[0]), dLon = toRad(c2[1]-c1[1]);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(c1[0]))*Math.cos(toRad(c2[0]))*Math.sin(dLon/2)**2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+    }
+
+    function calcDurationStr(dep, arr) {
+      if (!dep || !arr) return null;
+      const parse = s => { const [h,m] = String(s).split(':').map(Number); return h*60+m; };
+      let mins = parse(arr) - parse(dep);
+      if (mins <= 0) mins += 1440;
+      const h = Math.floor(mins/60), m = mins%60;
+      return h > 0 ? `${h}h${String(m).padStart(2,'0')}` : `${m} min`;
+    }
+
+    function co2Bar(label, grams, maxGrams, color) {
+      const kg = (grams/1000).toFixed(1);
+      const pct = maxGrams > 0 ? Math.round((grams/maxGrams)*100) : 0;
+      return `<div class="co2-bar-row">
+        <div class="co2-label">${label}</div>
+        <div class="co2-bar-wrap"><div class="co2-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        <div class="co2-value">${kg} kg</div>
+      </div>`;
+    }
+
+    function renderInsights(aller) {
+      const dep = (aller.departure ?? '').trim();
+      const arr = (aller.arrival   ?? '').trim();
+      const duration = aller.duration || (dep && arr ? calcDurationStr(dep, arr) : null);
+      const fromCoords = findCityCoords(aller.from);
+      const toCoords   = findCityCoords(aller.to);
+      const distKm     = (fromCoords && toCoords) ? haversineKm(fromCoords, toCoords) : null;
+      const fromCity   = extractCityName(aller.from) || aller.from || '';
+      const toCity     = extractCityName(aller.to)   || aller.to   || '';
+      const esc = escapeHtml;
+
+      const timelineHtml = `
+        <div class="insight-card">
+          <div class="insight-title">🗓️ Journey overview</div>
+          <div class="timeline-row">
+            <div class="tl-city">
+              <div class="tl-time">${dep || '--:--'}</div>
+              <div class="tl-name">${esc(fromCity)}</div>
+            </div>
+            <div class="tl-track">
+              <div class="tl-line"><div class="tl-train">🚆</div></div>
+              ${duration ? `<div class="tl-dur">${esc(duration)}</div>` : ''}
+              ${distKm   ? `<div class="tl-dist">${distKm} km</div>`   : ''}
+            </div>
+            <div class="tl-city">
+              <div class="tl-time">${arr || '--:--'}</div>
+              <div class="tl-name">${esc(toCity)}</div>
+            </div>
+          </div>
+        </div>`;
+
+      const co2Train = distKm ? Math.round(distKm * 3.7)  : null;
+      const co2Car   = distKm ? Math.round(distKm * 158)  : null;
+      const co2Plane = distKm ? Math.round(distKm * 255)  : null;
+      const saving   = (co2Train && co2Plane) ? ((co2Plane-co2Train)/1000).toFixed(1) : null;
+      const co2Html = co2Train ? `
+        <div class="insight-card">
+          <div class="insight-title">🌱 Estimated carbon impact (per passenger)</div>
+          <div class="co2-grid">
+            ${co2Bar('🚆 Train',   co2Train, co2Plane, '#107c10')}
+            ${co2Bar('🚗 Car', co2Car,   co2Plane, '#e67e22')}
+            ${co2Bar('✈️ Plane',   co2Plane, co2Plane, '#c4314b')}
+          </div>
+          ${saving ? `<div class="co2-note">Savings vs plane: <strong>${saving} kg CO₂</strong> 🌿</div>` : ''}
+        </div>` : '';
+
+      const mapHtml = (fromCoords && toCoords)
+        ? `<div class="map-card"><div id="leaflet-map"></div></div>` : '';
+
+      return timelineHtml + co2Html + mapHtml;
+    }
+
+    function initMap(aller) {
+      const WL = window.L;
+      if (!WL) return;
+      const fromCoords = findCityCoords(aller.from);
+      const toCoords   = findCityCoords(aller.to);
+      if (!fromCoords || !toCoords) return;
+      setTimeout(() => {
+        const container = document.getElementById('leaflet-map');
+        if (!container) return;
+        // Fill remaining viewport height
+        const mapCard = container.closest('.map-card');
+        if (mapCard) {
+          const top = mapCard.getBoundingClientRect().top + window.scrollY;
+          const remaining = window.innerHeight - top - 20;
+          const h = Math.max(220, remaining);
+          mapCard.style.height = h + 'px';
+          container.style.height = h + 'px';
+        }
+        if (mapInstance) { try { mapInstance.remove(); } catch(_) {} mapInstance = null; }
+        mapInstance = WL.map(container, { zoomControl: true, scrollWheelZoom: false });
+        WL.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+          subdomains: 'abcd', maxZoom: 18
+        }).addTo(mapInstance);
+        const fromCity = extractCityName(aller.from) || '';
+        const toCity   = extractCityName(aller.to)   || '';
+        WL.marker(fromCoords).addTo(mapInstance).bindPopup(`🚉 ${fromCity}`).openPopup();
+        WL.marker(toCoords).addTo(mapInstance).bindPopup(`🏁 ${toCity}`);
+        WL.polyline([fromCoords, toCoords], { color: '#0f6cbd', weight: 3, dashArray: '6 5' }).addTo(mapInstance);
+        mapInstance.fitBounds(WL.latLngBounds([fromCoords, toCoords]), { padding: [40, 40] });
+        mapInstance.invalidateSize();
+      }, 200);
+    }
+
+    // ── States ─────────────────────────────────────────
+    function renderLoading() {
+      root.innerHTML = `
+        <div class="state-loading">
+          <fluent-spinner></fluent-spinner>
+          <span>Searching for trains…</span>
+        </div>`;
+    }
+    function renderError(msg) {
+      root.innerHTML = `
+        <div class="state-error">
+          <div class="state-error-icon">⚠️</div>
+          <div class="state-error-msg">${escapeHtml(msg)}</div>
+        </div>`;
+    }
+
+    // ── List view ──────────────────────────────────────
+    function renderList() {
+      const journeys = allJourneys;
+      if (journeys.length === 0) { renderError('No journey found.'); return; }
+
+      const first = journeys[0];
+      const fs = getTrainSection(first);
+      const originName = shortName(fs?.from?.name ?? fs?.from?.stop_point?.name ?? 'Origin');
+      const destName   = shortName(fs?.to?.name   ?? fs?.to?.stop_point?.name   ?? 'Destination');
+      const dateLabel  = formatDate(first.departure_date_time ?? '');
+
+      const cardsHtml = journeys.map((j, idx) => {
+        const section = getTrainSection(j);
+        const info = section?.display_informations ?? {};
+        const depTime = formatTime(j.departure_date_time);
+        const arrTime = formatTime(j.arrival_date_time);
+        const duration = formatDuration(j.duration);
+        const transfers = parseInt(j.nb_transfers, 10);
+        const transferLabel = isFinite(transfers)
+          ? (transfers === 0 ? 'Direct' : `${transfers} transfer${transfers > 1 ? 's' : ''}`) : '';
+        const mode = (info.commercial_mode ?? info.network ?? '').trim();
+        const trainNum = (info.headsign ?? info.trip_short_name ?? '').trim();
+        const co2 = formatCO2(j.co2_emission?.value);
+        const isBest = j.type === 'best';
+        const depStation = shortName(section?.from?.name ?? originName);
+        const arrStation = shortName(section?.to?.name   ?? destName);
+        const cardDate = formatDateFr(j.departure_date_time);
+
+        return `
+          <div class="journey-card${isBest ? ' best' : ''}"
+               role="button" tabindex="0"
+               data-journey-index="${idx}"
+               aria-label="Journey ${depTime} → ${arrTime}, ${duration}, ${transferLabel}. View details.">
+            <div class="journey-times">
+              <div class="journey-time-block">
+                <span class="journey-time">${escapeHtml(depTime)}</span>
+                <span class="journey-station" title="${escapeHtml(depStation)}">${escapeHtml(depStation)}</span>
+              </div>
+              <div class="journey-middle">
+                <span class="journey-duration">${escapeHtml(duration)}</span>
+                <div class="journey-line">
+                  <div class="journey-line-dot"></div>
+                  <div class="journey-line-dash"></div>
+                  <div class="journey-line-dot"></div>
+                </div>
+                <span class="journey-transfers">${escapeHtml(transferLabel)}</span>
+              </div>
+              <div class="journey-time-block">
+                <span class="journey-time">${escapeHtml(arrTime)}</span>
+                <span class="journey-station" title="${escapeHtml(arrStation)}">${escapeHtml(arrStation)}</span>
+              </div>
+            </div>
+            <div class="journey-footer">
+              ${cardDate ? `<span class="journey-date-badge">📅 ${escapeHtml(cardDate)}</span>` : ''}
+              ${mode ? `<span class="badge ${badgeClass(mode)}">${escapeHtml(mode)}</span>` : ''}
+              ${isBest ? `<span class="badge badge-best">★ Best</span>` : ''}
+              ${trainNum ? `<span class="journey-train-number">🚆 ${escapeHtml(trainNum)}</span>` : ''}
+              ${co2 ? `<span class="journey-co2"><span class="journey-co2-icon">🌿</span> ${escapeHtml(co2)}</span>` : ''}
+              <button class="choose-btn" data-action="choose" data-journey-index="${idx}" aria-label="Choose this journey">
+                Choose this journey →
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="widget-header">
+          <span class="widget-header-icon">🚆</span>
+          <span class="widget-header-title">${escapeHtml(originName)} → ${escapeHtml(destName)}</span>
+          <span class="widget-header-subtitle">${escapeHtml(dateLabel)}</span>
+        </div>
+        <div class="journey-list">${cardsHtml}</div>`;
+    }
+
+    // ── Detail HTML builder (returns string) ──────────
+    function buildDetailHtml(journey) {
+      const sections = journey.sections ?? [];
+      const co2 = formatCO2(journey.co2_emission?.value);
+      const isBest = journey.type === 'best';
+      const transfers = parseInt(journey.nb_transfers, 10);
+      const transferLabel = isFinite(transfers)
+        ? (transfers === 0 ? 'Direct' : `${transfers} transfer${transfers > 1 ? 's' : ''}`) : '';
+      const dateLabel = formatDate(journey.departure_date_time ?? '');
+
+      const fs = getTrainSection(journey);
+      const originName = shortName(fs?.from?.name ?? 'Origin');
+      const destName   = shortName(fs?.to?.name   ?? 'Destination');
+
+      const summaryBadges = sections
+        .filter(s => s.type === 'public_transport')
+        .map(s => {
+          const info = s.display_informations ?? {};
+          const mode = (info.commercial_mode ?? info.network ?? '').trim();
+          const num  = (info.headsign ?? info.trip_short_name ?? '').trim();
+          return mode ? `<span class="badge ${badgeClass(mode)}">${escapeHtml(mode)}</span>${num ? ` <span class="journey-train-number">Train ${escapeHtml(num)}</span>` : ''}` : '';
+        }).join(' ');
+
+      let timelineHtml = '';
+      for (let i = 0; i < sections.length; i++) {
+        const s = sections[i];
+        if (s.type === 'public_transport') {
+          const info = s.display_informations ?? {};
+          const mode = (info.commercial_mode ?? info.network ?? '').trim();
+          const num  = (info.headsign ?? info.trip_short_name ?? '').trim();
+          const dur  = formatDuration(s.duration);
+          const stops = Array.isArray(s.stop_date_times) ? s.stop_date_times : [];
+          const intermediate = stops.slice(1, -1);
+          const depStation = shortName(s.from?.name ?? s.from?.stop_point?.name ?? '');
+          const arrStation = shortName(s.to?.name   ?? s.to?.stop_point?.name   ?? '');
+          const depTime = formatTime(s.departure_date_time);
+          const arrTime = formatTime(s.arrival_date_time);
+
+          timelineHtml += `
+            <div class="tl-stop">
+              <span class="tl-time">${escapeHtml(depTime)}</span>
+              <div class="tl-dot-col"><div class="tl-dot"></div><div class="tl-line brand"></div></div>
+              <div class="tl-label"><span class="tl-station">${escapeHtml(depStation)}</span></div>
+            </div>
+            <div class="tl-train-info">
+              <span></span>
+              <div class="tl-dot-col"><div class="tl-line brand"></div></div>
+              <div>
+                <div class="tl-train-body">
+                  ${mode ? `<span class="badge ${badgeClass(mode)}">${escapeHtml(mode)}</span>` : ''}
+                  ${num ? `<span class="tl-train-text">Train ${escapeHtml(num)}</span>` : ''}
+                  <span class="tl-train-text">· ${escapeHtml(dur)}</span>
+                  ${transferLabel && i === 0 && sections.filter(x => x.type === 'public_transport').length === 1 ? `<span class="tl-train-text">· ${escapeHtml(transferLabel)}</span>` : ''}
+                </div>
+              </div>
+            </div>`;
+
+          for (const stop of intermediate) {
+            const stopName = shortName(stop.stop_point?.name ?? '');
+            const stopTime = formatTime(stop.departure_date_time ?? stop.arrival_date_time);
+            timelineHtml += `
+              <div class="tl-stop">
+                <span class="tl-time small">${escapeHtml(stopTime)}</span>
+                <div class="tl-dot-col"><div class="tl-dot small"></div><div class="tl-line brand"></div></div>
+                <div class="tl-label"><span class="tl-station small">${escapeHtml(stopName)}</span></div>
+              </div>`;
+          }
+
+          const hasNext = sections.slice(i + 1).some(x => x.type !== 'crow_fly');
+          timelineHtml += `
+            <div class="tl-stop">
+              <span class="tl-time">${escapeHtml(arrTime)}</span>
+              <div class="tl-dot-col"><div class="tl-dot"></div>${hasNext ? '<div class="tl-line dashed"></div>' : ''}</div>
+              <div class="tl-label"><span class="tl-station">${escapeHtml(arrStation)}</span></div>
+            </div>`;
+
+        } else if (s.type === 'waiting') {
+          timelineHtml += `
+            <div class="tl-walk">
+              <span></span>
+              <div class="tl-dot-col"><div class="tl-line dashed"></div></div>
+              <span class="tl-walk-label">⏱️ ${escapeHtml(formatDuration(s.duration))} transfer time</span>
+            </div>`;
+        } else if (s.type === 'street_network' || s.type === 'transfer') {
+          const dur = parseInt(s.duration, 10);
+          if (isFinite(dur) && dur > 60) {
+            const icon = s.mode === 'walking' || s.type === 'transfer' ? '🚶' : '🚌';
+            timelineHtml += `
+              <div class="tl-walk">
+                <span></span>
+                <div class="tl-dot-col"><div class="tl-line dashed"></div></div>
+                <span class="tl-walk-label">${icon} ${escapeHtml(formatDuration(dur))} walk</span>
+              </div>`;
+          }
+        }
+      }
+
+      return `
+        <div class="detail-header">
+          <div class="detail-meta">
+            ${isBest ? '<span class="badge badge-best">★ Best</span>' : ''}
+            ${summaryBadges}
+            <span class="detail-date">${escapeHtml(dateLabel)} · ${escapeHtml(formatDuration(journey.duration))}</span>
+            ${co2 ? `<span class="detail-co2">🌿 ${escapeHtml(co2)}</span>` : ''}
+          </div>
+        </div>
+        <div class="timeline">${timelineHtml}</div>`;
+    }
+
+    // ── Master-detail (fullscreen panel) ───────────────
+    function renderMasterDetail(idx) {
+      if (!allJourneys.length) { renderError('No journey found.'); return; }
+      const first = allJourneys[0];
+      const fs = getTrainSection(first);
+      const originName = shortName(fs?.from?.name ?? fs?.from?.stop_point?.name ?? 'Origin');
+      const destName   = shortName(fs?.to?.name   ?? fs?.to?.stop_point?.name   ?? 'Destination');
+      const dateLabel  = formatDate(first.departure_date_time ?? '');
+
+      const compactCards = allJourneys.map((j, i) => {
+        const section = getTrainSection(j);
+        const info = section?.display_informations ?? {};
+        const dep = formatTime(j.departure_date_time);
+        const arr = formatTime(j.arrival_date_time);
+        const dur = formatDuration(j.duration);
+        const mode = (info.commercial_mode ?? info.network ?? '').trim();
+        const trainNum = (info.headsign ?? info.trip_short_name ?? '').trim();
+        const xfers = parseInt(j.nb_transfers, 10);
+        const xferLbl = isFinite(xfers) ? (xfers === 0 ? 'Direct' : `${xfers} transfer${xfers > 1 ? 's' : ''}`) : '';
+        const co2 = formatCO2(j.co2_emission?.value);
+        const isBest = j.type === 'best';
+        const isSelected = i === idx;
+        return `
+          <div class="md-card${isSelected ? ' selected' : ''}"
+               role="button" tabindex="0"
+               data-journey-index="${i}"
+               aria-label="Journey ${dep} → ${arr}, ${dur}${isSelected ? ', selected' : ''}">
+            <span class="md-card-check">${isSelected ? '▶' : ''}</span>
+            <span class="md-times">${escapeHtml(dep)} → ${escapeHtml(arr)}</span>
+            <span class="md-dur">${escapeHtml(dur)}</span>
+            ${mode ? `<span class="badge ${badgeClass(mode)}" style="font-size:0.65rem;padding:1px 6px">${escapeHtml(mode)}</span>` : ''}
+            ${isBest ? `<span class="badge badge-best" style="font-size:0.65rem;padding:1px 6px">★</span>` : ''}
+            ${trainNum ? `<span class="journey-train-number">${escapeHtml(trainNum)}</span>` : ''}
+            ${xferLbl ? `<span class="md-transfer-lbl">${escapeHtml(xferLbl)}</span>` : ''}
+            ${co2 ? `<span class="md-co2">🌿 ${escapeHtml(co2)}</span>` : ''}
+          </div>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="widget-header">
+          <span class="widget-header-icon">🚆</span>
+          <span class="widget-header-title">${escapeHtml(originName)} → ${escapeHtml(destName)}</span>
+          <span class="widget-header-subtitle">${escapeHtml(dateLabel)}</span>
+        </div>
+        <div class="md-list">${compactCards}</div>
+        <div class="md-divider">
+          <div class="md-divider-line"></div>
+          <span class="md-divider-label">Selected journey details</span>
+          <div class="md-divider-line"></div>
+        </div>
+        ${buildDetailHtml(allJourneys[idx])}
+        <button class="choose-btn-detail" data-action="choose" data-journey-index="${idx}" aria-label="Choose this journey and create a request">
+          ✅ Choose this journey — Create a request
+        </button>
+        <button class="back-btn" style="margin-top:12px" data-action="back" aria-label="Close the panel">
+          ← Close
+        </button>`;
+    }
+
+    // ── localStorage helpers (cross-iframe state) ──────
+    function saveSelectedIndex(idx) {
+      try { localStorage.setItem('sncf_sel_idx', String(idx)); localStorage.setItem('sncf_sel_ts', String(Date.now())); } catch (_) {}
+    }
+    function loadSelectedIndex() {
+      try {
+        const idx = localStorage.getItem('sncf_sel_idx');
+        const ts  = localStorage.getItem('sncf_sel_ts');
+        if (idx !== null && ts !== null && (Date.now() - parseInt(ts, 10)) < 10000) return parseInt(idx, 10);
+      } catch (_) {}
+      return null;
+    }
+    function clearSelectedIndex() {
+      try { localStorage.removeItem('sncf_sel_idx'); localStorage.removeItem('sncf_sel_ts'); } catch (_) {}
+    }
+
+    // ── Inline demand form state ───────────────────────
+    let currentAller = null;
+    let formEmail = '';
+    let hostEmail = '';
+
+    // ── localStorage helpers for form state (cross-iframe) ─
+    function saveFormState(aller) {
+      try {
+        localStorage.setItem('sncf_form_aller', JSON.stringify(aller));
+        localStorage.setItem('sncf_form_ts', String(Date.now()));
+      } catch (_) {}
+    }
+    function loadFormState() {
+      try {
+        const data = localStorage.getItem('sncf_form_aller');
+        const ts   = localStorage.getItem('sncf_form_ts');
+        if (data && ts && (Date.now() - parseInt(ts, 10)) < 30000) return JSON.parse(data);
+      } catch (_) {}
+      return null;
+    }
+    function clearFormState() {
+      try { localStorage.removeItem('sncf_form_aller'); localStorage.removeItem('sncf_form_ts'); } catch (_) {}
+    }
+
+    function renderInlineForm(aller, opts = {}) {
+      currentAller = aller;
+      const { error = null, loading = false, success = null } = opts;
+      const emailVal = formEmail || hostEmail || '';
+      const esc = escapeHtml;
+      const v = (val) => esc(val ?? '');
+
+      const header = `
+        <div class="widget-header">
+          <span class="widget-header-icon">🗒️</span>
+          <span class="widget-header-title">New travel request</span>
+        </div>`;
+
+      if (success) {
+        root.innerHTML = `${header}
+          <div class="form-success-card">
+            <div class="form-success-icon">✅</div>
+            <div class="form-success-title">Request created successfully&nbsp;!</div>
+            ${success.id ? `<div class="form-success-id">ID : ${esc(success.id)}</div>` : ''}
+          </div>
+          <button class="form-btn-back" style="margin-top:16px" data-action="form-back">← Back to trains</button>`;
+        return;
+      }
+
+      root.innerHTML = `${header}
+        ${error ? `<div class="form-error">⚠️ ${esc(error)}</div>` : ''}
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label">🚉 Departure station *</label>
+            <input class="form-input" id="f-from" value="${v(aller.from)}" placeholder="Paris Nord" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">🏁 Arrival station *</label>
+            <input class="form-input" id="f-to" value="${v(aller.to)}" placeholder="Lille Flandres" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label">📅 Date</label>
+            <input class="form-input" id="f-date" value="${v(aller.date)}" placeholder="5 May 2026" style="min-width:110px" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">🕐 Departure</label>
+            <input class="form-input" id="f-dep" value="${v(aller.departure)}" placeholder="08:14" style="min-width:80px" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">🕓 Arrival</label>
+            <input class="form-input" id="f-arr" value="${v(aller.arrival)}" placeholder="09:20" style="min-width:80px" />
+          </div>
+          <div class="form-field" style="flex:2">
+            <label class="form-label">🚆 Train no.</label>
+            <input class="form-input" id="f-train" value="${v(aller.train)}" placeholder="TGV INOUI 7011" />
+          </div>
+        </div>
+        <div id="form-actions" class="form-actions">
+          ${loading
+            ? `<div class="form-loading"><fluent-spinner></fluent-spinner><span>Creating request…</span></div>`
+            : `<button class="form-btn-confirm" data-action="form-confirm">✅ Confirm request</button>
+               <button class="form-btn-back" data-action="form-back">← Back</button>`
+          }
+        </div>
+        ${!loading ? renderInsights(aller) : ''}`;
+
+      if (!loading) initMap(aller);
+    }
+
+    async function handleFormConfirm() {
+      const from  = (document.getElementById('f-from')?.value  ?? '').trim();
+      const to    = (document.getElementById('f-to')?.value    ?? '').trim();
+      const dep   = (document.getElementById('f-dep')?.value   ?? '').trim();
+      const arr   = (document.getElementById('f-arr')?.value   ?? '').trim();
+      const train = (document.getElementById('f-train')?.value ?? '').trim();
+
+      if (!from || !to) {
+        currentAller = { ...currentAller, from, to, departure: dep, arrival: arr, train: train || null };
+        renderInlineForm(currentAller, { error: 'Departure and arrival stations are required.' });
+        return;
+      }
+      currentAller = { ...currentAller, from, to, departure: dep, arrival: arr, train: train || null };
+      renderInlineForm(currentAller, { loading: true });
+
+      const args = {
+        outboundDepartureCity:   from,
+        outboundArrivalCity:     to,
+      };
+      // Auto-generate request name: "Paris → Lille · 08:14 – 4 May 2026"
+      const datePart = currentAller.date ? ' – ' + currentAller.date : '';
+      args.demandName = `${from} → ${to}${dep ? ' · ' + dep : ''}${datePart}`;
+      if (dep)   args.outboundDepartureTime   = dep;
+      if (arr)   args.outboundArrivalTime     = arr;
+      if (train) args.outboundTransportNumber = train;
+
+      try {
+        const result = await app.callServerTool({ name: 'createDemand', arguments: args });
+        if (result?.isError) {
+          const msg = result.structuredContent?.message ?? result.content?.[0]?.text ?? 'Error while creating the request.';
+          renderInlineForm(currentAller, { error: String(msg) });
+          return;
+        }
+        const sc = result?.structuredContent;
+        if (sc?.created === true) {
+          renderInlineForm(currentAller, { success: { id: sc.id ?? null } });
+        } else {
+          renderInlineForm(currentAller, { error: 'Unexpected server response.' });
+        }
+      } catch (err) {
+        renderInlineForm(currentAller, { error: err?.message ?? 'Unexpected network or server error.' });
+      }
+    }
+
+    // ── Choose journey → inline form ───────────────────
+    function handleChooseJourney(idx) {
+      const j = allJourneys[idx];
+      if (!j) return;
+
+      const section = getTrainSection(j);
+      const info = section?.display_informations ?? {};
+      const mode = (info.commercial_mode ?? info.network ?? '').trim();
+      const num  = (info.headsign ?? info.trip_short_name ?? '').trim();
+      const trainLabel = mode && num ? `${mode} ${num}` : (mode || num || null);
+      const from = shortName(section?.from?.name ?? section?.from?.stop_point?.name ?? '');
+      const to   = shortName(section?.to?.name   ?? section?.to?.stop_point?.name   ?? '');
+
+      formEmail = '';
+      const aller = {
+        from,
+        to,
+        date:      formatDateFr(j.departure_date_time),
+        departure: formatTime(j.departure_date_time),
+        arrival:   formatTime(j.arrival_date_time),
+        duration:  formatDuration(j.duration),
+        train:     trainLabel,
+      };
+
+      // Persist form state so the new fullscreen iframe can restore it
+      saveFormState(aller);
+      renderInlineForm(aller);
+
+      // Switch to fullscreen for the form
+      try { app.requestDisplayMode({ mode: 'fullscreen' }); } catch (_) {}
+    }
+
+    // ── Event delegation ───────────────────────────────
+    root.addEventListener('click', async (e) => {
+      // Inline form actions
+      if (e.target.closest('[data-action="form-confirm"]')) {
+        await handleFormConfirm();
+        return;
+      }
+      if (e.target.closest('[data-action="form-back"]')) {
+        currentAller = null;
+        formEmail = '';
+        selectedIndex = null;
+        clearSelectedIndex();
+        renderList();
+        try { await app.requestDisplayMode({ mode: 'inline' }); } catch (_) {}
+        return;
+      }
+
+      // "Choose this journey" button — must be checked before card click
+      const chooseBtn = e.target.closest('[data-action="choose"]');
+      if (chooseBtn) {
+        e.stopPropagation();
+        const idx = parseInt(chooseBtn.dataset.journeyIndex, 10);
+        if (isFinite(idx)) handleChooseJourney(idx);
+        return;
+      }
+
+      const card = e.target.closest('[data-journey-index]');
+      if (card) {
+        const idx = parseInt(card.dataset.journeyIndex, 10);
+        if (!isFinite(idx) || !allJourneys[idx]) return;
+        if (selectedIndex !== null) {
+          // Already in master-detail (fullscreen): just switch selected journey
+          selectedIndex = idx;
+          saveSelectedIndex(idx);
+          renderMasterDetail(idx);
+        } else {
+          // Inline list mode: save index for fullscreen iframe + open panel
+          selectedIndex = idx;
+          saveSelectedIndex(idx);
+          try { await app.requestDisplayMode({ mode: 'fullscreen' }); } catch (_) {}
+        }
+        return;
+      }
+      // Back button → close panel / return to list
+      if (e.target.closest('[data-action="back"]')) {
+        selectedIndex = null;
+        clearSelectedIndex();
+        renderList();
+        try { await app.requestDisplayMode({ mode: 'inline' }); } catch (_) {}
+      }
+    });
+
+    // Keyboard support for cards
+    root.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const card = e.target.closest('[data-journey-index]');
+        if (card) { e.preventDefault(); card.click(); }
+      }
+    });
+
+    // ── MCP App setup ──────────────────────────────────
+    renderLoading();
+
+    const app = new App({ name: "sncf-journeys", version: "1.0.0" });
+
+    app.ontoolresult = (result) => {
+      const data = result.structuredContent;
+      if (!data) { renderError('No data received from the SNCF API.'); return; }
+      allJourneys = Array.isArray(data?.journeys) ? data.journeys : [];
+
+      // Check for pending form state first (form was opened before fullscreen transition)
+      const pendingForm = loadFormState();
+      if (pendingForm) {
+        clearFormState();
+        renderInlineForm(pendingForm);
+        return;
+      }
+
+      // Restore detail: same iframe after resize, or new fullscreen iframe via localStorage
+      if (selectedIndex === null) selectedIndex = loadSelectedIndex();
+      if (selectedIndex !== null && allJourneys[selectedIndex]) {
+        renderMasterDetail(selectedIndex);
+      } else {
+        selectedIndex = null;
+        renderList();
+      }
+    };
+
+    app.onteardown = () => ({});
+
+    await app.connect();
+
+    const hostCtx = app.getHostContext();
+    if (hostCtx?.theme) applyTheme(hostCtx.theme);
+    // Pre-fill email from logged-in user context
+    hostEmail = hostCtx?.userPrincipalName ?? hostCtx?.loginHint ?? hostCtx?.email ?? '';
+  </script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SNCF Journeys Widget</title>
+  <script src="https://unpkg.com/@fluentui/web-components@beta/dist/web-components.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--fontFamilyBase, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--colorNeutralBackground1, #fff);
+      color: var(--colorNeutralForeground1, #242424);
+      overflow-x: hidden;
+    }
+
+    #widget-root { width: 100%; }
+
+    /* Header */
+    .widget-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .widget-header-icon { font-size: 20px; }
+    .widget-header-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+    }
+    .widget-header-subtitle {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground3, #616161);
+      margin-left: auto;
+    }
+
+    /* Journey list */
+    .journey-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Journey card */
+    .journey-card {
+      background: var(--colorNeutralBackground2, #f5f5f5);
+      border: 1px solid var(--colorNeutralStroke2, #e0e0e0);
+      border-radius: 12px;
+      padding: 12px 16px;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      cursor: default;
+    }
+    .journey-card.best {
+      border-color: var(--colorBrandBackground, #0078d4);
+      border-left: 3px solid var(--colorBrandBackground, #0078d4);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .journey-card:hover {
+        box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+        border-color: var(--colorNeutralStroke1, #bdbdbd);
+      }
+    }
+
+    /* Times row */
+    .journey-times {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .journey-time-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 52px;
+    }
+    .journey-time {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground1);
+      line-height: 1.2;
+    }
+    .journey-station {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+      text-align: center;
+      max-width: 90px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .journey-middle {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .journey-duration {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .journey-line {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      gap: 4px;
+    }
+    .journey-line-dash {
+      flex: 1;
+      height: 1px;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+    }
+    .journey-line-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--colorNeutralStroke1, #bdbdbd);
+    }
+    .journey-transfers {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+    }
+
+    /* Footer row */
+    .journey-footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .badge-ouigo    { background: #e1006c; color: #fff; }
+    .badge-tgv      { background: #CE0037; color: #fff; }
+    .badge-ter      { background: #007A53; color: #fff; }
+    .badge-intercites { background: #6C757D; color: #fff; }
+    .badge-default  { background: var(--colorNeutralBackground3, #ebebeb); color: var(--colorNeutralForeground1); }
+    .badge-best     { background: var(--colorBrandBackground, #0078d4); color: #fff; }
+
+    .journey-train-number {
+      font-size: 0.75rem;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .journey-co2 {
+      font-size: 0.7rem;
+      color: var(--colorNeutralForeground3, #616161);
+      margin-left: auto;
+    }
+    .journey-co2-icon { font-size: 0.75rem; }
+
+    /* States */
+    .state-loading, .state-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 32px 16px;
+      text-align: center;
+      color: var(--colorNeutralForeground2, #424242);
+    }
+    .state-error-icon { font-size: 2rem; }
+    .state-error-msg  { font-size: 0.875rem; }
+  </style>
+</head>
+<body>
+  <div id="widget-root"></div>
+
+  <script type="module">
+    import { App } from 'https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps/+esm';
+    import { webLightTheme, webDarkTheme } from 'https://cdn.jsdelivr.net/npm/@fluentui/tokens/+esm';
+
+    const root = document.getElementById('widget-root');
+
+    // --- Theme ---
+    function applyTheme(theme) {
+      const tokens = theme === 'dark' ? webDarkTheme : webLightTheme;
+      for (const [token, value] of Object.entries(tokens)) {
+        document.documentElement.style.setProperty('--' + token, value);
+      }
+      document.body.style.background = theme === 'dark'
+        ? 'var(--colorNeutralBackground1, #292929)'
+        : 'var(--colorNeutralBackground1, #fff)';
+      document.body.style.color = theme === 'dark'
+        ? 'var(--colorNeutralForeground1, #e0e0e0)'
+        : 'var(--colorNeutralForeground1, #242424)';
+    }
+
+    // --- Helpers ---
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = String(text ?? '');
+      return div.innerHTML;
+    }
+
+    function formatTime(dt) {
+      if (!dt || dt.length < 13) return '--:--';
+      return dt.substring(9, 11) + ':' + dt.substring(11, 13);
+    }
+
+    function formatDate(dt) {
+      if (!dt || dt.length < 8) return '';
+      const y = dt.substring(0, 4);
+      const m = dt.substring(4, 6);
+      const d = dt.substring(6, 8);
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatDuration(seconds) {
+      const s = parseInt(seconds, 10);
+      if (!isFinite(s)) return '--';
+      const h = Math.floor(s / 3600);
+      const min = Math.floor((s % 3600) / 60);
+      return h > 0 ? `${h}h${min.toString().padStart(2, '0')}` : `${min} min`;
+    }
+
+    function formatCO2(value) {
+      const v = parseFloat(value);
+      if (!isFinite(v)) return null;
+      if (v >= 1000) return (v / 1000).toFixed(2) + ' kg CO₂';
+      return Math.round(v) + ' g CO₂';
+    }
+
+    function shortStationName(name) {
+      if (!name) return '';
+      // Remove city in parentheses suffix if too long
+      return name.replace(/\s*\([^)]+\)$/, '').trim();
+    }
+
+    function getTrainSection(journey) {
+      return (journey.sections ?? []).find(s => s.type === 'public_transport') ?? null;
+    }
+
+    function badgeClass(mode) {
+      const m = (mode ?? '').toLowerCase();
+      if (m.includes('ouigo')) return 'badge-ouigo';
+      if (m.includes('tgv')) return 'badge-tgv';
+      if (m.includes('ter')) return 'badge-ter';
+      if (m.includes('intercit')) return 'badge-intercites';
+      return 'badge-default';
+    }
+
+    // --- Render ---
+    function renderLoading() {
+      root.innerHTML = `
+        <div class="state-loading">
+          <fluent-spinner></fluent-spinner>
+          <span>Searching for trains…</span>
+        </div>`;
+    }
+
+    function renderError(msg) {
+      root.innerHTML = `
+        <div class="state-error">
+          <div class="state-error-icon">⚠️</div>
+          <div class="state-error-msg">${escapeHtml(msg)}</div>
+        </div>`;
+    }
+
+    function renderData(data) {
+      const journeys = Array.isArray(data?.journeys) ? data.journeys : [];
+      if (journeys.length === 0) {
+        renderError('No journey found.');
+        return;
+      }
+
+      // Extract route info from first journey
+      const first = journeys[0];
+      const firstSection = getTrainSection(first);
+      const originName = shortStationName(firstSection?.from?.name ?? firstSection?.from?.stop_point?.name ?? 'Origin');
+      const destName   = shortStationName(firstSection?.to?.name   ?? firstSection?.to?.stop_point?.name   ?? 'Destination');
+      const dateLabel  = formatDate(first.departure_date_time ?? '');
+
+      const cardsHtml = journeys.map((journey, i) => {
+        const section = getTrainSection(journey);
+        const info = section?.display_informations ?? {};
+
+        const depTime = formatTime(journey.departure_date_time);
+        const arrTime = formatTime(journey.arrival_date_time);
+        const duration = formatDuration(journey.duration);
+        const transfers = parseInt(journey.nb_transfers, 10);
+        const transferLabel = isFinite(transfers)
+          ? (transfers === 0 ? 'Direct' : `${transfers} transfer${transfers > 1 ? 's' : ''}`)
+          : '';
+
+        const mode = (info.commercial_mode ?? info.network ?? '').trim();
+        const trainNum = (info.headsign ?? info.trip_short_name ?? '').trim();
+        const co2 = formatCO2(journey.co2_emission?.value);
+        const isBest = journey.type === 'best';
+
+        const depStation = shortStationName(section?.from?.name ?? originName);
+        const arrStation = shortStationName(section?.to?.name   ?? destName);
+
+        return `
+          <div class="journey-card${isBest ? ' best' : ''}">
+            <div class="journey-times">
+              <div class="journey-time-block">
+                <span class="journey-time">${escapeHtml(depTime)}</span>
+                <span class="journey-station" title="${escapeHtml(depStation)}">${escapeHtml(depStation)}</span>
+              </div>
+              <div class="journey-middle">
+                <span class="journey-duration">${escapeHtml(duration)}</span>
+                <div class="journey-line">
+                  <div class="journey-line-dot"></div>
+                  <div class="journey-line-dash"></div>
+                  <div class="journey-line-dot"></div>
+                </div>
+                <span class="journey-transfers">${escapeHtml(transferLabel)}</span>
+              </div>
+              <div class="journey-time-block">
+                <span class="journey-time">${escapeHtml(arrTime)}</span>
+                <span class="journey-station" title="${escapeHtml(arrStation)}">${escapeHtml(arrStation)}</span>
+              </div>
+            </div>
+            <div class="journey-footer">
+              ${mode ? `<span class="badge ${badgeClass(mode)}">${escapeHtml(mode)}</span>` : ''}
+              ${isBest ? `<span class="badge badge-best">★ Best</span>` : ''}
+              ${trainNum ? `<span class="journey-train-number">Train ${escapeHtml(trainNum)}</span>` : ''}
+              ${co2 ? `<span class="journey-co2"><span class="journey-co2-icon">🌿</span> ${escapeHtml(co2)}</span>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="widget-header">
+          <span class="widget-header-icon">🚆</span>
+          <span class="widget-header-title">${escapeHtml(originName)} → ${escapeHtml(destName)}</span>
+          <span class="widget-header-subtitle">${escapeHtml(dateLabel)}</span>
+        </div>
+        <div class="journey-list">
+          ${cardsHtml}
+        </div>`;
+    }
+
+    // --- Show loading immediately ---
+    renderLoading();
+
+    // --- MCP Apps setup ---
+    const app = new App({ name: "sncf-journeys", version: "1.0.0" });
+
+    app.ontoolresult = (result) => {
+      const data = result.structuredContent;
+      if (data) {
+        renderData(data);
+      } else {
+        renderError('No data received from the SNCF API.');
+      }
+    };
+
+    app.onhostcontextchanged = (ctx) => {
+      if (ctx?.theme) applyTheme(ctx.theme);
+    };
+
+    app.onteardown = () => ({});
+
+    await app.connect();
+
+    const hostCtx = app.getHostContext();
+    if (hostCtx?.theme) applyTheme(hostCtx.theme);
+  </script>
+</body>
+</html>

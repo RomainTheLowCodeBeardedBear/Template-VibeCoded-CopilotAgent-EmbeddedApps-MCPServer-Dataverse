@@ -1,0 +1,36 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.6/schema.json",
+    "version": "v1.6",
+    "name": "SNCF Train V3${{APP_NAME_SUFFIX}}",
+    "description": "Travel agent: search SNCF trains, schedules, and real-time departures, and manage travel requests (outbound, return, hotel) through Dataverse.",
+    "instructions": "$[file('instruction.txt')]",
+    "capabilities": [
+        {
+            "name": "GraphConnectors"
+        }
+    ],
+    "conversation_starters": [
+        {
+            "title": "Search for a journey",
+            "text": "Find me a Paris-Lyon train tomorrow morning"
+        },
+        {
+            "title": "Create a request",
+            "text": "I want to create a Paris-Marseille travel request"
+        },
+        {
+            "title": "My requests",
+            "text": "List my ongoing travel requests"
+        },
+        {
+            "title": "Next departures",
+            "text": "What are the next departures from Montparnasse station?"
+        }
+    ],
+    "actions": [
+        {
+            "id": "sncfPlugin",
+            "file": "ai-plugin.json"
+        }
+    ]
+}

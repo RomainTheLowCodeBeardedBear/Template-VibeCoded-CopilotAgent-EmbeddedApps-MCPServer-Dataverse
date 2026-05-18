@@ -1,0 +1,43 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "🚦 Traffic status",
+      "weight": "Bolder",
+      "size": "Medium"
+    },
+    {
+      "type": "Container",
+      "$data": "${$root.traffic_reports}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Network: ${network.name}",
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "text": "Disrupted lines:",
+          "isSubtle": true,
+          "spacing": "Small",
+          "$when": "${lines != null}"
+        },
+        {
+          "type": "Container",
+          "$data": "${lines}",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "• ${name} (${code})",
+              "spacing": "None"
+            }
+          ]
+        }
+      ],
+      "separator": true
+    }
+  ]
+}

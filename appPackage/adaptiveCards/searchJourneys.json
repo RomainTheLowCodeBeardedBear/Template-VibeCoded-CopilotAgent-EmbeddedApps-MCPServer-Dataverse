@@ -1,0 +1,235 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "🚄 Available trains",
+      "weight": "Bolder",
+      "size": "Large",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${count(journeys)} result(s) found",
+      "isSubtle": true,
+      "spacing": "None",
+      "size": "Small"
+    },
+    {
+      "type": "Container",
+      "$data": "${journeys}",
+      "separator": true,
+      "spacing": "Medium",
+      "items": [
+        {
+          "type": "ColumnSet",
+          "style": "emphasis",
+          "bleed": true,
+          "selectAction": {
+            "type": "Action.ToggleVisibility",
+            "targetElements": ["detail${$index}"]
+          },
+          "columns": [
+            {
+              "type": "Column",
+              "width": "auto",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "🚄",
+                  "size": "Medium"
+                }
+              ],
+              "verticalContentAlignment": "Center"
+            },
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "${substring(departure_date_time, 9, 2)}h${substring(departure_date_time, 11, 2)} → ${substring(arrival_date_time, 9, 2)}h${substring(arrival_date_time, 11, 2)}",
+                  "weight": "Bolder",
+                  "size": "Medium"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${if(sections[0].display_informations.commercial_mode, sections[0].display_informations.commercial_mode, 'Train')} ${if(sections[0].display_informations.headsign, 'No. ' + sections[0].display_informations.headsign, '')}",
+                  "isSubtle": true,
+                  "spacing": "None",
+                  "size": "Small"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "auto",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "${div(int(duration), 3600)}h${if(mod(div(int(duration), 60), 60) < 10, '0', '')}${mod(div(int(duration), 60), 60)}",
+                  "weight": "Bolder"
+                }
+              ],
+              "verticalContentAlignment": "Center"
+            },
+            {
+              "type": "Column",
+              "width": "auto",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "${if(nb_transfers == 0, '✅', '🔄 ' + string(nb_transfers))}",
+                  "size": "Medium"
+                }
+              ],
+              "verticalContentAlignment": "Center"
+            }
+          ]
+        },
+        {
+          "type": "Container",
+          "id": "detail${$index}",
+          "isVisible": false,
+          "style": "default",
+          "items": [
+            {
+              "type": "ColumnSet",
+              "spacing": "Medium",
+              "columns": [
+                {
+                  "type": "Column",
+                  "width": "1",
+                  "items": [
+                    {
+                      "type": "TextBlock",
+                      "text": "DEPARTURE",
+                      "isSubtle": true,
+                      "size": "Small",
+                      "weight": "Bolder"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${substring(departure_date_time, 9, 2)}h${substring(departure_date_time, 11, 2)}",
+                      "size": "ExtraLarge",
+                      "weight": "Bolder",
+                      "color": "Accent"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${substring(departure_date_time, 6, 2)}/${substring(departure_date_time, 4, 2)}/${substring(departure_date_time, 0, 4)}",
+                      "isSubtle": true,
+                      "spacing": "None",
+                      "size": "Small"
+                    }
+                  ]
+                },
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "items": [
+                    {
+                      "type": "TextBlock",
+                      "text": "→",
+                      "size": "ExtraLarge",
+                      "horizontalAlignment": "Center",
+                      "isSubtle": true
+                    }
+                  ],
+                  "verticalContentAlignment": "Center"
+                },
+                {
+                  "type": "Column",
+                  "width": "1",
+                  "items": [
+                    {
+                      "type": "TextBlock",
+                      "text": "ARRIVAL",
+                      "isSubtle": true,
+                      "size": "Small",
+                      "weight": "Bolder"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${substring(arrival_date_time, 9, 2)}h${substring(arrival_date_time, 11, 2)}",
+                      "size": "ExtraLarge",
+                      "weight": "Bolder",
+                      "color": "Accent"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${substring(arrival_date_time, 6, 2)}/${substring(arrival_date_time, 4, 2)}/${substring(arrival_date_time, 0, 4)}",
+                      "isSubtle": true,
+                      "spacing": "None",
+                      "size": "Small"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "FactSet",
+              "separator": true,
+              "spacing": "Medium",
+              "facts": [
+                {
+                  "title": "⏱ Duration",
+                  "value": "${div(int(duration), 3600)}h${if(mod(div(int(duration), 60), 60) < 10, '0', '')}${mod(div(int(duration), 60), 60)}"
+                },
+                {
+                  "title": "🔄 Connections",
+                  "value": "${if(nb_transfers == 0, 'None (direct)', string(nb_transfers))}"
+                },
+                {
+                  "title": "🚆 Train",
+                  "value": "${if(sections[0].display_informations.commercial_mode, sections[0].display_informations.commercial_mode, '')} ${if(sections[0].display_informations.headsign, 'No. ' + sections[0].display_informations.headsign, '')}"
+                }
+              ]
+            },
+            {
+              "type": "FactSet",
+              "$when": "${co2_emission != null && co2_emission.value != null}",
+              "facts": [
+                {
+                  "title": "🌿 CO₂",
+                  "value": "${string(co2_emission.value)} g"
+                }
+              ]
+            },
+            {
+              "type": "Container",
+              "$when": "${count(sections) > 1}",
+              "separator": true,
+              "spacing": "Small",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "📍 Journey details",
+                  "weight": "Bolder",
+                  "size": "Small",
+                  "isSubtle": true
+                },
+                {
+                  "type": "Container",
+                  "$data": "${sections}",
+                  "$when": "${type == 'public_transport'}",
+                  "items": [
+                    {
+                      "type": "TextBlock",
+                      "text": "${display_informations.commercial_mode} — ${from.name} → ${to.name}",
+                      "wrap": true,
+                      "size": "Small",
+                      "spacing": "Small"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

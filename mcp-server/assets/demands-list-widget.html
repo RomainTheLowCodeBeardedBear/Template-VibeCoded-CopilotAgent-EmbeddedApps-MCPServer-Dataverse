@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--fontFamilyBase, 'Segoe UI', sans-serif);
+      font-size: 14px;
+      line-height: 1.5;
+      background: #f0f3f7;
+      color: var(--colorNeutralForeground1, #242424);
+      overflow-x: hidden;
+    }
+    #root { max-width: 860px; margin: 0 auto; }
+
+    .list-header {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 16px;
+    }
+    .list-header h2 {
+      margin: 0; font-size: 16px; font-weight: 600;
+      color: var(--colorNeutralForeground1, #242424);
+    }
+    .count-badge {
+      background: #0f6cbd;
+      color: #fff;
+      border-radius: 12px;
+      padding: 2px 8px; font-size: 12px; font-weight: 600;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 560px) { .card-grid { grid-template-columns: 1fr; } }
+
+    /* ---- CARD ---- */
+    .demand-card {
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.10);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+
+    /* Colored header band */
+    .card-header {
+      background: linear-gradient(135deg, #0f6cbd 0%, #1a86e0 100%);
+      padding: 12px 14px 10px;
+      color: #fff;
+    }
+    .card-header-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-bottom: 4px;
+    }
+    .card-route {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 15px; font-weight: 700; flex: 1; min-width: 0;
+    }
+    .route-city {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      max-width: 100px;
+    }
+    .route-arrow { opacity: 0.85; flex-shrink: 0; }
+    .status-badge {
+      padding: 2px 8px; border-radius: 10px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .status-active { background: rgba(255,255,255,0.25); color: #fff; }
+    .status-inactive { background: rgba(0,0,0,0.18); color: rgba(255,255,255,0.8); }
+    .card-header-meta {
+      font-size: 12px; opacity: 0.88;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .card-header-name {
+      font-size: 11px; opacity: 0.70;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    /* Card body */
+    .card-body {
+      padding: 10px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+      background: #fff;
+      flex: 1;
+    }
+    .card-row {
+      display: flex; align-items: flex-start; gap: 8px;
+    }
+    .card-row-icon {
+      font-size: 14px; flex-shrink: 0; margin-top: 1px;
+    }
+    .card-row-content { flex: 1; min-width: 0; }
+    .card-row-label {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #888; margin-bottom: 1px;
+    }
+    .card-row-route {
+      font-size: 13px; font-weight: 600; color: #242424;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .card-row-meta {
+      font-size: 11px; color: #666;
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .divider {
+      height: 1px; background: #f0f0f0; margin: 2px 0;
+    }
+    .card-footer {
+      padding: 7px 14px;
+      font-size: 11px; color: rgba(255,255,255,0.85);
+      background: #3a3f47;
+      border-radius: 0 0 10px 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-wrap: wrap;
+    }
+    .card-footer span { display: inline-flex; align-items: center; gap: 4px; }
+
+    /* Edit button */
+    .edit-btn {
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.3);
+      color: #fff;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 11px; font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      transition: background 0.15s;
+      font-family: inherit;
+    }
+    .edit-btn:hover { background: rgba(255,255,255,0.3); }
+
+    /* ---- EDIT FORM ---- */
+    .edit-card {
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.10);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      border: 2px solid #0f6cbd;
+    }
+    .edit-card-header {
+      background: linear-gradient(135deg, #0a4f8a 0%, #0f6cbd 100%);
+      padding: 10px 14px;
+      color: #fff;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .edit-card-header h3 {
+      margin: 0; font-size: 14px; font-weight: 700;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .edit-card-body {
+      padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .form-section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #0f6cbd;
+      margin: 4px 0 2px;
+      padding-bottom: 2px;
+      border-bottom: 1px solid #e8e8e8;
+    }
+    .form-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+    @media (max-width: 400px) { .form-row { grid-template-columns: 1fr; } }
+    .form-field { display: flex; flex-direction: column; gap: 2px; }
+    .form-field label {
+      font-size: 10px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.04em; color: #666;
+    }
+    .form-field input {
+      border: 1px solid #d1d1d1;
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 13px;
+      font-family: inherit;
+      color: #242424;
+      background: #fafbfc;
+      transition: border-color 0.15s;
+    }
+    .form-field input:focus {
+      outline: none;
+      border-color: #0f6cbd;
+      background: #fff;
+    }
+    .edit-actions {
+      display: flex; gap: 8px; justify-content: flex-end;
+      padding: 8px 14px 12px;
+      background: #fafbfc;
+      border-top: 1px solid #f0f0f0;
+    }
+    .btn-save, .btn-cancel {
+      border: none; border-radius: 6px;
+      padding: 6px 16px;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+      transition: background 0.15s;
+    }
+    .btn-save {
+      background: #0f6cbd; color: #fff;
+    }
+    .btn-save:hover { background: #0a4f8a; }
+    .btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-cancel {
+      background: #e8e8e8; color: #424242;
+    }
+    .btn-cancel:hover { background: #d1d1d1; }
+    .edit-error {
+      font-size: 12px; color: #d13438; padding: 0 14px 8px;
+    }
+    .edit-success {
+      font-size: 12px; color: #107c10; padding: 0 14px 8px;
+      display: flex; align-items: center; gap: 4px;
+    }
+
+    .empty-state {
+      text-align: center; padding: 32px 16px; color: #888;
+    }
+    .empty-icon { font-size: 40px; margin-bottom: 8px; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .demand-card, .edit-card { animation: fadeIn 0.18s ease; }
+      @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"><div style="padding:24px;color:#888">Loading...</div></div>
+  <script type="module">
+    import { App } from 'https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps/+esm';
+    import { webLightTheme, webDarkTheme } from 'https://cdn.jsdelivr.net/npm/@fluentui/tokens/+esm';
+
+    let currentDemands = [];
+    let editingIndex = -1;
+    let app;
+
+    function applyTheme(theme) {
+      const tokens = theme === 'dark' ? webDarkTheme : webLightTheme;
+      for (const [k, v] of Object.entries(tokens)) document.documentElement.style.setProperty('--' + k, v);
+      document.body.style.background = theme === 'dark' ? '#1e1e1e' : '#f0f3f7';
+    }
+
+    function esc(s) {
+      if (s == null) return '';
+      const d = document.createElement('div');
+      d.textContent = String(s);
+      return d.innerHTML;
+    }
+
+    function formatDate(dt) {
+      if (!dt) return '';
+      try {
+        return new Date(dt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      } catch { return String(dt); }
+    }
+
+    function formatDateTime(dt) {
+      if (!dt) return '';
+      try {
+        const d = new Date(dt);
+        const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        return `${date} at ${time}`;
+      } catch { return String(dt); }
+    }
+
+    function toInputDate(dt) {
+      if (!dt) return '';
+      try { return new Date(dt).toISOString().split('T')[0]; }
+      catch { return ''; }
+    }
+
+    function getStatus(demand) {
+      return String(demand.statecode ?? '0').trim() === '1' ? 'inactive' : 'active';
+    }
+
+    function transportIcon(typeCode) {
+      return String(typeCode) === '817720001' ? '✈️' : '🚆';
+    }
+
+    function extractCity(station) {
+      if (!station) return '';
+      return station.split(' - ')[0].trim();
+    }
+
+    const FIELDS = [
+      { section: 'Outbound', fields: [
+        { key: 'cr457_outbounddeparturecity', label: 'Departure', type: 'text' },
+        { key: 'cr457_outboundarrivalcity', label: 'Arrival', type: 'text' },
+        { key: 'cr457_outbounddeparturedate', label: 'Date', type: 'date' },
+        { key: 'cr457_outbounddeparturetime', label: 'Dep. time', type: 'text', placeholder: 'HH:MM' },
+        { key: 'cr457_outboundarrivaltime', label: 'Arr. time', type: 'text', placeholder: 'HH:MM' },
+        { key: 'cr457_outboundtransportnumber', label: 'Train no.', type: 'text' },
+      ]},
+      { section: 'Return', fields: [
+        { key: 'cr457_returndeparturecity', label: 'Departure', type: 'text' },
+        { key: 'cr457_returnarrivalcity', label: 'Arrival', type: 'text' },
+        { key: 'cr457_returndeparturedate', label: 'Date', type: 'date' },
+        { key: 'cr457_returndeparturetime', label: 'Dep. time', type: 'text', placeholder: 'HH:MM' },
+        { key: 'cr457_returnarrivaltime', label: 'Arr. time', type: 'text', placeholder: 'HH:MM' },
+        { key: 'cr457_returntransportnumber', label: 'Train no.', type: 'text' },
+      ]},
+      { section: 'Hotel', fields: [
+        { key: 'cr457_hotelname', label: 'Name', type: 'text' },
+        { key: 'cr457_hotelcheckindate', label: 'Check-in', type: 'date' },
+        { key: 'cr457_hotelcheckoutdate', label: 'Check-out', type: 'date' },
+        { key: 'cr457_numberofnights', label: 'Nights', type: 'number' },
+      ]},
+    ];
+
+    function renderCard(d, index) {
+      const status = getStatus(d);
+      const statusLabel = status === 'inactive' ? 'Inactive' : 'Active';
+      const name = d.cr457_travelagentdemo_demandname ?? `Request #${index + 1}`;
+
+      const fromCity = extractCity(d.cr457_outbounddeparturecity ?? '');
+      const toCity   = extractCity(d.cr457_outboundarrivalcity ?? '');
+      const allerIcon = transportIcon(d.cr457_outboundtransporttype);
+      const allerDate = formatDate(d.cr457_outbounddeparturedate);
+      const allerDep  = d.cr457_outbounddeparturetime ?? '';
+      const allerArr  = d.cr457_outboundarrivaltime ?? '';
+      const allerNum  = d.cr457_outboundtransportnumber ?? '';
+
+      const retFrom  = extractCity(d.cr457_returndeparturecity ?? '');
+      const retTo    = extractCity(d.cr457_returnarrivalcity ?? '');
+      const retIcon  = transportIcon(d.cr457_returntransporttype);
+      const retDate  = formatDate(d.cr457_returndeparturedate);
+      const retDep   = d.cr457_returndeparturetime ?? '';
+      const retArr   = d.cr457_returnarrivaltime ?? '';
+      const retNum   = d.cr457_returntransportnumber ?? '';
+
+      const hotelName   = d.cr457_hotelname ?? '';
+      const hotelIn     = formatDate(d.cr457_hotelcheckindate);
+      const hotelOut    = formatDate(d.cr457_hotelcheckoutdate);
+      const hotelNights = d.cr457_numberofnights;
+
+      const email = d.cr457_employeeemail ?? '';
+
+      const headerMeta = [
+        allerDate,
+        (allerDep && allerArr) ? `${allerDep} → ${allerArr}` : allerDep || allerArr || '',
+        allerNum ? `#${allerNum}` : ''
+      ].filter(Boolean).join(' · ');
+
+      const retSection = retFrom ? `
+        <div class="card-row">
+          <span class="card-row-icon">↩️</span>
+          <div class="card-row-content">
+            <div class="card-row-label">Return</div>
+            <div class="card-row-route">
+              <span>${esc(retFrom)}</span>
+              <span>→</span>
+              <span>${esc(retTo)}</span>
+              <span style="font-size:13px">${retIcon}</span>
+            </div>
+            <div class="card-row-meta">
+              ${retDate ? `<span>${esc(retDate)}</span>` : ''}
+              ${(retDep && retArr) ? `<span>${esc(retDep)} → ${esc(retArr)}</span>` : (retDep || retArr ? `<span>${esc(retDep||retArr)}</span>` : '')}
+              ${retNum ? `<span>#${esc(retNum)}</span>` : ''}
+            </div>
+          </div>
+        </div>` : '';
+
+      const hotelSection = hotelName ? `
+        ${retFrom ? '<div class="divider"></div>' : ''}
+        <div class="card-row">
+          <span class="card-row-icon">🏨</span>
+          <div class="card-row-content">
+            <div class="card-row-label">Hotel</div>
+            <div style="font-size:13px;font-weight:600">${esc(hotelName)}</div>
+            <div class="card-row-meta">
+              ${hotelIn ? `<span>Check-in ${esc(hotelIn)}</span>` : ''}
+              ${hotelOut ? `<span>Check-out ${esc(hotelOut)}</span>` : ''}
+              ${hotelNights != null ? `<span>${esc(hotelNights)} night${Number(hotelNights) > 1 ? 's' : ''}</span>` : ''}
+            </div>
+          </div>
+        </div>` : '';
+
+      const hasBody = retFrom || hotelName;
+      const createdOn = formatDateTime(d.createdon ?? d.overriddencreatedon);
+      const footerParts = [];
+      if (email) footerParts.push(`<span>👤 ${esc(email)}</span>`);
+      if (createdOn) footerParts.push(`<span>📅 ${esc(createdOn)}</span>`);
+      const footerHtml = footerParts.length
+        ? `<div class="card-footer">${footerParts.join('')}</div>`
+        : '';
+
+      return `
+        <div class="demand-card" data-index="${index}">
+          <div class="card-header">
+            <div class="card-header-top">
+              <div class="card-route">
+                <span style="font-size:16px">${allerIcon}</span>
+                <span class="route-city">${esc(fromCity || name)}</span>
+                ${fromCity ? `<span class="route-arrow">→</span><span class="route-city">${esc(toCity)}</span>` : ''}
+              </div>
+              <button class="edit-btn" data-edit="${index}">✏️ Edit</button>
+            </div>
+            ${headerMeta ? `<div class="card-header-meta">${esc(headerMeta)}</div>` : ''}
+            ${fromCity ? `<div class="card-header-name">${esc(name)}</div>` : ''}
+          </div>
+          ${hasBody ? `<div class="card-body">${retSection}${hotelSection}</div>` : ''}
+          ${footerHtml}
+        </div>
+      `;
+    }
+
+    function renderEditCard(d, index) {
+      const name = d.cr457_travelagentdemo_demandname ?? `Request #${index + 1}`;
+      const fromCity = extractCity(d.cr457_outbounddeparturecity ?? '');
+      const toCity   = extractCity(d.cr457_outboundarrivalcity ?? '');
+
+      let sectionsHtml = '';
+      for (const section of FIELDS) {
+        const rows = [];
+        for (let i = 0; i < section.fields.length; i += 2) {
+          const f1 = section.fields[i];
+          const f2 = section.fields[i + 1];
+          let val1 = d[f1.key] ?? '';
+          if (f1.type === 'date') val1 = toInputDate(val1);
+          let row = `<div class="form-field"><label>${esc(f1.label)}</label><input type="${f1.type}" data-key="${f1.key}" value="${esc(val1)}" ${f1.placeholder ? `placeholder="${esc(f1.placeholder)}"` : ''}></div>`;
+          if (f2) {
+            let val2 = d[f2.key] ?? '';
+            if (f2.type === 'date') val2 = toInputDate(val2);
+            row += `<div class="form-field"><label>${esc(f2.label)}</label><input type="${f2.type}" data-key="${f2.key}" value="${esc(val2)}" ${f2.placeholder ? `placeholder="${esc(f2.placeholder)}"` : ''}></div>`;
+          }
+          rows.push(`<div class="form-row">${row}</div>`);
+        }
+        sectionsHtml += `<div class="form-section-title">${esc(section.section)}</div>${rows.join('')}`;
+      }
+
+      return `
+        <div class="edit-card" data-index="${index}">
+          <div class="edit-card-header">
+            <h3>✏️ ${esc(fromCity && toCity ? `${fromCity} → ${toCity}` : name)}</h3>
+          </div>
+          <div class="edit-card-body">${sectionsHtml}</div>
+          <div id="edit-msg-${index}"></div>
+          <div class="edit-actions">
+            <button class="btn-cancel" data-cancel="${index}">Cancel</button>
+            <button class="btn-save" data-save="${index}">Save</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function handleSave(index) {
+      const d = currentDemands[index];
+      const id = d.cr457_travelagentdemo_demandsid ?? d.cr457_travelagentdemo_demandid;
+      if (!id) {
+        showEditMsg(index, 'Unable to find the ID for this request.', true);
+        return;
+      }
+
+      const card = document.querySelector(`.edit-card[data-index="${index}"]`);
+      if (!card) return;
+
+      const fields = {};
+      card.querySelectorAll('input[data-key]').forEach(inp => {
+        const key = inp.dataset.key;
+        const orig = d[key] ?? '';
+        let val = inp.value.trim();
+
+        if (inp.type === 'date') {
+          const origDate = toInputDate(orig);
+          if (val !== origDate && val) {
+            fields[key] = val + 'T00:00:00Z';
+          } else if (!val && origDate) {
+            fields[key] = null;
+          }
+        } else if (inp.type === 'number') {
+          const num = val ? Number(val) : null;
+          const origNum = orig !== '' && orig != null ? Number(orig) : null;
+          if (num !== origNum) fields[key] = num;
+        } else {
+          if (val !== String(orig ?? '')) fields[key] = val || null;
+        }
+      });
+
+      if (Object.keys(fields).length === 0) {
+        showEditMsg(index, 'No changes detected.', false);
+        return;
+      }
+
+      const saveBtn = card.querySelector('.btn-save');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '...'; }
+
+      try {
+        const result = await app.callServerTool({
+          name: 'updateDemand',
+          arguments: { id, fields }
+        });
+
+        if (result?.isError) {
+          showEditMsg(index, result.content?.[0]?.text ?? 'Error updating the request.', true);
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+          return;
+        }
+
+        // Update local data
+        for (const [k, v] of Object.entries(fields)) {
+          currentDemands[index][k] = v;
+        }
+        editingIndex = -1;
+        showList();
+      } catch (err) {
+        showEditMsg(index, err?.message ?? 'Network error.', true);
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+      }
+    }
+
+    function showEditMsg(index, msg, isError) {
+      const el = document.getElementById(`edit-msg-${index}`);
+      if (!el) return;
+      el.className = isError ? 'edit-error' : 'edit-success';
+      el.textContent = isError ? msg : `✓ ${msg}`;
+    }
+
+    function showList() {
+      const root = document.getElementById('root');
+      if (currentDemands.length === 0) {
+        root.innerHTML = `<div class="empty-state"><div class="empty-icon">🗂️</div><div>No travel requests found</div></div>`;
+        return;
+      }
+
+      const cards = currentDemands.map((d, i) =>
+        i === editingIndex ? renderEditCard(d, i) : renderCard(d, i)
+      ).join('');
+      root.innerHTML = `
+        <div class="list-header">
+          <h2>My travel requests</h2>
+          <span class="count-badge">${currentDemands.length}</span>
+        </div>
+        <div class="card-grid">${cards}</div>
+      `;
+
+      // Bind edit buttons
+      root.querySelectorAll('.edit-btn[data-edit]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          editingIndex = Number(btn.dataset.edit);
+          showList();
+        });
+      });
+      // Bind cancel buttons
+      root.querySelectorAll('.btn-cancel[data-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingIndex = -1;
+          showList();
+        });
+      });
+      // Bind save buttons
+      root.querySelectorAll('.btn-save[data-save]').forEach(btn => {
+        btn.addEventListener('click', () => handleSave(Number(btn.dataset.save)));
+      });
+    }
+
+    function render(data) {
+      let demands = [];
+      if (Array.isArray(data)) demands = data;
+      else if (data && Array.isArray(data.demands)) demands = data.demands;
+      else if (data && Array.isArray(data.value)) demands = data.value;
+      currentDemands = demands;
+      editingIndex = -1;
+      showList();
+    }
+
+    app = new App({ name: 'demands-list', version: '1.0.0' });
+    app.ontoolresult = (result) => render(result.structuredContent);
+    app.onhostcontextchanged = (ctx) => { if (ctx.theme) applyTheme(ctx.theme); };
+    app.onteardown = () => ({});
+    await app.connect();
+    const ctx = app.getHostContext();
+    if (ctx?.theme) applyTheme(ctx.theme);
+  </script>
+</body>
+</html>

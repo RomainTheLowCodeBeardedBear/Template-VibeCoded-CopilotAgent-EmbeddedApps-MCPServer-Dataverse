@@ -1,0 +1,1214 @@
+openapi: 3.0.0
+info:
+  title: SNCF Navitia API
+  description: API for searching train journeys, stations, departures, arrivals, disruptions and schedules across France via the Navitia platform
+  version: 2.0.0
+servers:
+  - url: https://api.sncf.com/v1
+    description: SNCF API server (Navitia)
+components:
+  securitySchemes:
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+security:
+  - apiKeyAuth: []
+paths:
+  /coverage/sncf/places:
+    get:
+      operationId: searchPlaces
+      summary: Search for stations, cities, addresses and POIs by name
+      description: Autocomplete endpoint. Returns matching places (stations, cities, addresses, POIs) for a query string. Use this to find place IDs before searching journeys or departures.
+      parameters:
+        - name: q
+          in: query
+          description: Search query (city name, station name, address, e.g. "Paris", "Lyon Part Dieu", "Montparnasse")
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: "Filter by object type. Values: stop_area, address, administrative_region, poi, stop_point"
+          required: false
+          schema:
+            type: string
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response to reduce size
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: A list of matching places
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  places:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          description: Unique identifier of the place (use for journey/departure queries)
+                        name:
+                          type: string
+                          description: Display name of the place
+                        quality:
+                          type: integer
+                          description: Match quality score
+                        embedded_type:
+                          type: string
+                          description: "Type of place: stop_area, administrative_region, address, poi"
+
+  /coverage/sncf/journeys:
+    get:
+      operationId: searchJourneys
+      summary: Search multi-modal journeys between two places
+      description: Computes best journeys between origin and destination using all transport modes (TGV, TER, Metro, Bus, walking, etc.). Returns multiple journey options with duration, transfers, sections and train details. Use place IDs or coordinates (lon;lat format) for from/to.
+      parameters:
+        - name: from
+          in: query
+          description: "Origin: place ID from searchPlaces (e.g. stop_area:SNCF:87686006) or coordinates (lon;lat e.g. 2.3749;48.8468)"
+          required: true
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: "Destination: place ID from searchPlaces or coordinates (lon;lat)"
+          required: true
+          schema:
+            type: string
+        - name: datetime
+          in: query
+          description: "Date and time in ISO 8601 basic format YYYYMMDDTHHmmss (e.g. 20260425T080000). Defaults to now."
+          required: false
+          schema:
+            type: string
+        - name: datetime_represents
+          in: query
+          description: "Whether datetime is departure or arrival time"
+          required: false
+          schema:
+            type: string
+            enum:
+              - departure
+              - arrival
+            default: departure
+        - name: min_nb_journeys
+          in: query
+          description: Minimum number of different suggested journeys
+          required: false
+          schema:
+            type: integer
+        - name: max_nb_journeys
+          in: query
+          description: Maximum number of different suggested journeys
+          required: false
+          schema:
+            type: integer
+        - name: count
+          in: query
+          description: Fixed number of different journeys to return
+          required: false
+          schema:
+            type: integer
+        - name: max_nb_transfers
+          in: query
+          description: Maximum number of transfers in each journey (default 10)
+          required: false
+          schema:
+            type: integer
+        - name: traveler_type
+          in: query
+          description: "Traveler profile for speed/accessibility: standard, slow_walker, fast_walker, luggage, wheelchair"
+          required: false
+          schema:
+            type: string
+            enum:
+              - standard
+              - slow_walker
+              - fast_walker
+              - luggage
+              - wheelchair
+        - name: data_freshness
+          in: query
+          description: "Use realtime to get disruption-aware journeys, base_schedule for theoretical"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+            default: base_schedule
+        - name: forbidden_uris
+          in: query
+          description: "IDs of lines/modes/networks to avoid (e.g. physical_mode:Bus)"
+          required: false
+          schema:
+            type: string
+        - name: first_section_mode
+          in: query
+          description: "Mode for first section: walking, car, bike, bss, ridesharing, taxi"
+          required: false
+          schema:
+            type: string
+        - name: last_section_mode
+          in: query
+          description: "Mode for last section: walking, car, bike, bss, ridesharing, taxi"
+          required: false
+          schema:
+            type: string
+        - name: language
+          in: query
+          description: "Language for path guidance: fr-FR, en-GB, de-DE, etc."
+          required: false
+          schema:
+            type: string
+            default: fr-FR
+        - name: direct_path
+          in: query
+          description: "Control direct paths: indifferent, none, only, only_with_alternatives"
+          required: false
+          schema:
+            type: string
+            enum:
+              - indifferent
+              - none
+              - only
+              - only_with_alternatives
+            default: indifferent
+      responses:
+        '200':
+          description: A list of journey options
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  journeys:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        duration:
+                          type: integer
+                          description: Total journey duration in seconds
+                        nb_transfers:
+                          type: integer
+                          description: Number of transfers
+                        departure_date_time:
+                          type: string
+                          description: Departure date/time (YYYYMMDDTHHmmss)
+                        arrival_date_time:
+                          type: string
+                          description: Arrival date/time (YYYYMMDDTHHmmss)
+                        type:
+                          type: string
+                          description: "Journey type: best, rapid, comfort, less_fallback_walk, fastest, etc."
+                        status:
+                          type: string
+                          description: "Disruption status: empty, SIGNIFICANT_DELAYS, NO_SERVICE, MODIFIED_SERVICE"
+                        co2_emission:
+                          type: object
+                          properties:
+                            value:
+                              type: number
+                            unit:
+                              type: string
+                        fare:
+                          type: object
+                          properties:
+                            total:
+                              type: object
+                              properties:
+                                value:
+                                  type: string
+                                currency:
+                                  type: string
+                            found:
+                              type: boolean
+                        sections:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                                description: "Section type: public_transport, street_network, waiting, transfer, crow_fly"
+                              mode:
+                                type: string
+                                description: "Mode: walking, bike, car, taxi"
+                              departure_date_time:
+                                type: string
+                              arrival_date_time:
+                                type: string
+                              duration:
+                                type: integer
+                              from:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                              to:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                              display_informations:
+                                type: object
+                                properties:
+                                  commercial_mode:
+                                    type: string
+                                    description: "Transport mode (TGV INOUI, TER, Intercites, Metro, Bus, etc.)"
+                                  network:
+                                    type: string
+                                  direction:
+                                    type: string
+                                  label:
+                                    type: string
+                                  code:
+                                    type: string
+                                  color:
+                                    type: string
+                                  headsign:
+                                    type: string
+                                    description: Vehicle journey destination sign
+                  disruptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                        severity:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            effect:
+                              type: string
+                        messages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              text:
+                                type: string
+
+  /coverage/sncf/stop_areas/{stop_area_id}/departures:
+    get:
+      operationId: getDepartures
+      summary: Get next departures from a station
+      description: Returns upcoming departures from a specific stop area (station), sorted chronologically. Like a departure board in a train station.
+      parameters:
+        - name: stop_area_id
+          in: path
+          description: "Stop area ID from searchPlaces (e.g. stop_area:SNCF:87391003)"
+          required: true
+          schema:
+            type: string
+        - name: from_datetime
+          in: query
+          description: "Start date/time (YYYYMMDDTHHmmss). Defaults to now."
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of departures to return
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: duration
+          in: query
+          description: Maximum duration in seconds from from_datetime to retrieve departures (default 86400 = 24h)
+          required: false
+          schema:
+            type: integer
+        - name: data_freshness
+          in: query
+          description: "realtime for live times (delays), base_schedule for theoretical"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+            default: realtime
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: A list of upcoming departures
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  departures:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        display_informations:
+                          type: object
+                          properties:
+                            commercial_mode:
+                              type: string
+                            direction:
+                              type: string
+                              description: Destination name
+                            label:
+                              type: string
+                            network:
+                              type: string
+                            headsign:
+                              type: string
+                            color:
+                              type: string
+                            code:
+                              type: string
+                        stop_date_time:
+                          type: object
+                          properties:
+                            departure_date_time:
+                              type: string
+                            base_departure_date_time:
+                              type: string
+                            arrival_date_time:
+                              type: string
+                            data_freshness:
+                              type: string
+                        route:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                        stop_point:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            label:
+                              type: string
+
+  /coverage/sncf/stop_areas/{stop_area_id}/arrivals:
+    get:
+      operationId: getArrivals
+      summary: Get next arrivals at a station
+      description: Returns upcoming arrivals at a specific stop area (station), sorted chronologically.
+      parameters:
+        - name: stop_area_id
+          in: path
+          description: "Stop area ID from searchPlaces (e.g. stop_area:SNCF:87391003)"
+          required: true
+          schema:
+            type: string
+        - name: from_datetime
+          in: query
+          description: "Start date/time (YYYYMMDDTHHmmss). Defaults to now."
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of arrivals to return
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: data_freshness
+          in: query
+          description: "realtime or base_schedule"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+            default: realtime
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: A list of upcoming arrivals
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  arrivals:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        display_informations:
+                          type: object
+                          properties:
+                            commercial_mode:
+                              type: string
+                            direction:
+                              type: string
+                            label:
+                              type: string
+                            network:
+                              type: string
+                            headsign:
+                              type: string
+                        stop_date_time:
+                          type: object
+                          properties:
+                            arrival_date_time:
+                              type: string
+                            base_arrival_date_time:
+                              type: string
+                        stop_point:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            label:
+                              type: string
+
+  /coverage/sncf/stop_areas/{stop_area_id}/stop_schedules:
+    get:
+      operationId: getStopSchedules
+      summary: Get schedule of all lines at a stop
+      description: Returns time tables for all routes going through a stop area, grouped by stop_point and route. Shows next passage times like a station departure panel grouped by direction.
+      parameters:
+        - name: stop_area_id
+          in: path
+          description: "Stop area ID (e.g. stop_area:SNCF:87391003)"
+          required: true
+          schema:
+            type: string
+        - name: from_datetime
+          in: query
+          description: "Start date/time (YYYYMMDDTHHmmss). Defaults to now."
+          required: false
+          schema:
+            type: string
+        - name: duration
+          in: query
+          description: Maximum duration in seconds from from_datetime (default 86400)
+          required: false
+          schema:
+            type: integer
+        - name: items_per_schedule
+          in: query
+          description: Maximum number of datetimes per schedule
+          required: false
+          schema:
+            type: integer
+        - name: data_freshness
+          in: query
+          description: "realtime or base_schedule"
+          required: false
+          schema:
+            type: string
+            enum:
+              - realtime
+              - base_schedule
+            default: realtime
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Schedules grouped by route
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stop_schedules:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        display_informations:
+                          type: object
+                          properties:
+                            direction:
+                              type: string
+                            code:
+                              type: string
+                            network:
+                              type: string
+                            commercial_mode:
+                              type: string
+                            label:
+                              type: string
+                            color:
+                              type: string
+                        route:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                        date_times:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              date_time:
+                                type: string
+                              base_date_time:
+                                type: string
+                              data_freshness:
+                                type: string
+                        stop_point:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            label:
+                              type: string
+
+  /coverage/sncf/disruptions:
+    get:
+      operationId: getDisruptions
+      summary: Get current traffic disruptions
+      description: Returns active and upcoming disruptions (strikes, works, delays) affecting the SNCF network. Shows impacted lines, stop areas and messages for travelers.
+      parameters:
+        - name: since
+          in: query
+          description: "Only display disruptions active after this date (YYYYMMDDTHHmmss)"
+          required: false
+          schema:
+            type: string
+        - name: until
+          in: query
+          description: "Only display disruptions active before this date (YYYYMMDDTHHmmss)"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            default: 25
+        - name: depth
+          in: query
+          description: Json response depth (1-3)
+          required: false
+          schema:
+            type: integer
+            default: 2
+      responses:
+        '200':
+          description: List of disruptions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  disruptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                          description: "active, past, or future"
+                        severity:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            effect:
+                              type: string
+                              description: "SIGNIFICANT_DELAYS, NO_SERVICE, REDUCED_SERVICE, MODIFIED_SERVICE, etc."
+                            color:
+                              type: string
+                        application_periods:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              begin:
+                                type: string
+                              end:
+                                type: string
+                        messages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              text:
+                                type: string
+                        impacted_objects:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              pt_object:
+                                type: object
+                                properties:
+                                  id:
+                                    type: string
+                                  name:
+                                    type: string
+                                  embedded_type:
+                                    type: string
+                        cause:
+                          type: string
+                        category:
+                          type: string
+                        updated_at:
+                          type: string
+
+  /coverage/sncf/traffic_reports:
+    get:
+      operationId: getTrafficReports
+      summary: Get traffic reports grouped by network
+      description: Returns the overall state of public transport traffic, grouped by network, with disrupted lines and stop areas. Use this to check whether there are disruptions on a specific line or network.
+      parameters:
+        - name: since
+          in: query
+          description: "Only show disruptions active after this date"
+          required: false
+          schema:
+            type: string
+        - name: until
+          in: query
+          description: "Only show disruptions active before this date"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: depth
+          in: query
+          description: Json response depth
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Traffic reports by network
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  traffic_reports:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        network:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                        lines:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: string
+                              name:
+                                type: string
+                              code:
+                                type: string
+                        stop_areas:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: string
+                              name:
+                                type: string
+                  disruptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                        severity:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            effect:
+                              type: string
+                        messages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              text:
+                                type: string
+
+  /coverage/sncf/lines:
+    get:
+      operationId: getLines
+      summary: List train lines
+      description: Returns all public transport lines in the SNCF coverage. Filter by physical mode to get only TGV, TER, etc.
+      parameters:
+        - name: count
+          in: query
+          description: Number of items per page (max 200)
+          required: false
+          schema:
+            type: integer
+            default: 25
+        - name: depth
+          in: query
+          description: Json response depth
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: filter
+          in: query
+          description: "Filter expression (e.g. line.code=6142)"
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of lines
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        code:
+                          type: string
+                        color:
+                          type: string
+                        opening_time:
+                          type: string
+                        closing_time:
+                          type: string
+                        commercial_mode:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                        network:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+
+  /coverage/sncf/pt_objects:
+    get:
+      operationId: searchPTObjects
+      summary: Search public transport objects (lines, routes, networks, stop areas)
+      description: Autocomplete on public transport objects. Search for lines by name/number, networks, routes, stop areas, etc. Useful for finding a specific train line.
+      parameters:
+        - name: q
+          in: query
+          description: "Search term (e.g. 'TGV', 'TER Paris', 'Intercites')"
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: "Filter by type: network, commercial_mode, line, route, stop_area, stop_point"
+          required: false
+          schema:
+            type: string
+        - name: depth
+          in: query
+          description: Json response depth
+          required: false
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: List of matching PT objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pt_objects:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        embedded_type:
+                          type: string
+                          description: "Type: network, commercial_mode, line, route, stop_area, stop_point"
+                        quality:
+                          type: integer
+
+  /coverage/sncf/stop_areas/{stop_area_id}/places_nearby:
+    get:
+      operationId: getPlacesNearby
+      summary: Find places near a station
+      description: Returns nearby public transport objects (other stations, POIs, addresses) around a specific stop area. Useful to find connecting stations or nearby points of interest.
+      parameters:
+        - name: stop_area_id
+          in: path
+          description: "Stop area ID (e.g. stop_area:SNCF:87391003)"
+          required: true
+          schema:
+            type: string
+        - name: distance
+          in: query
+          description: Search radius in meters (default 500)
+          required: false
+          schema:
+            type: integer
+            default: 500
+        - name: type
+          in: query
+          description: "Filter by type: stop_area, stop_point, poi"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: disable_geojson
+          in: query
+          description: Remove geojson from response
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: List of nearby places
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  places_nearby:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        distance:
+                          type: string
+                          description: Distance in meters from the queried point
+                        embedded_type:
+                          type: string
+                        quality:
+                          type: integer
+
+  /coverage/sncf/networks:
+    get:
+      operationId: getNetworks
+      summary: List available transport networks
+      description: Returns all transport networks in the SNCF coverage (SNCF Voyageurs, TER regions, etc.)
+      parameters:
+        - name: count
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 25
+        - name: depth
+          in: query
+          description: Json response depth
+          required: false
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: List of networks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  networks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+
+  /coverage/sncf/commercial_modes:
+    get:
+      operationId: listTransportModes
+      summary: List available transport modes
+      description: Returns all commercial transport modes (TGV INOUI, TER, Intercites, OUIGO, etc.)
+      responses:
+        '200':
+          description: A list of transport modes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  commercial_modes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                          description: Display name of the transport mode
+
+  /coverage/sncf/physical_modes:
+    get:
+      operationId: listPhysicalModes
+      summary: List physical transport modes
+      description: Returns standardized physical modes (Train, LongDistanceTrain, LocalTrain, Coach, Bus, etc.). Use physical mode IDs in forbidden_uris[] to filter journeys.
+      responses:
+        '200':
+          description: A list of physical modes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  physical_modes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          description: "Standardized ID (e.g. physical_mode:Train, physical_mode:LongDistanceTrain)"
+                        name:
+                          type: string
+
+  /coverage/sncf/line_reports:
+    get:
+      operationId: getLineReports
+      summary: Get disruption reports per line
+      description: Returns the state of public transport traffic grouped by lines with all their disrupted stops. More detailed than traffic_reports.
+      parameters:
+        - name: since
+          in: query
+          description: "Only show disruptions active after this date"
+          required: false
+          schema:
+            type: string
+        - name: until
+          in: query
+          description: "Only show disruptions active before this date"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            default: 25
+        - name: disable_geojson
+          in: query
+          description: Remove geojson
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Line reports with disruptions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  line_reports:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        line:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            code:
+                              type: string
+                        pt_objects:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: string
+                              name:
+                                type: string
+                              embedded_type:
+                                type: string
+                  disruptions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                        severity:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            effect:
+                              type: string
+                        messages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              text:
+                                type: string
+
+  /coord/{coords}/places_nearby:
+    get:
+      operationId: getPlacesNearCoords
+      summary: Find stations and places near GPS coordinates
+      description: Returns nearby stop areas, stop points, POIs, and addresses around GPS coordinates. Useful when the user knows their location.
+      parameters:
+        - name: coords
+          in: path
+          description: "Coordinates in lon;lat format (e.g. 2.377310;48.847002)"
+          required: true
+          schema:
+            type: string
+        - name: distance
+          in: query
+          description: Search radius in meters
+          required: false
+          schema:
+            type: integer
+            default: 500
+        - name: type
+          in: query
+          description: "Object types: stop_area, stop_point, poi, address"
+          required: false
+          schema:
+            type: string
+        - name: count
+          in: query
+          description: Maximum number of results
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: disable_geojson
+          in: query
+          description: Remove geojson
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Nearby places
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  places_nearby:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        distance:
+                          type: string
+                        embedded_type:
+                          type: string
