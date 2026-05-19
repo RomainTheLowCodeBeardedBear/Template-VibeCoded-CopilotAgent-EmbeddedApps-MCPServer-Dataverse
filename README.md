@@ -1,6 +1,6 @@
-# SNCF Train Agent V3 - M365 Copilot + MCP Server Demo
+# Template - VibeCoded Copilot Agent with Embedded Apps, MCP Server & Dataverse
 
-> **Technology demo** - Declarative AI agent for Microsoft 365 Copilot that can search SNCF trains, visualize schedules through an interactive widget, and create business travel requests in Dataverse.
+> **Reference template** for building a declarative AI agent for Microsoft 365 Copilot with MCP Server, Embedded Apps (MCP Apps widgets), and Dataverse integration. The sample implementation showcases a train search scenario (SNCF API) with interactive widgets and business travel request management.
 
 > 🚀 **First time?** See the [Getting Started Guide](docs/getting-started.md) - from installing VS Code to your first F5.
 
